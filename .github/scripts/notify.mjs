@@ -1,0 +1,100 @@
+// 우리 달력 일정 알림 보내기
+// GitHub Actions가 5분마다 실행해요. 지난 실행 이후 알림 시각이 된 일정을 찾아 등록된 폰에 보내요.
+// 로그는 공개 저장소에서 누구나 볼 수 있으니 일정 내용은 절대 출력하지 않아요 (개수만 출력).
+import admin from "firebase-admin";
+
+admin.initializeApp({ credential: admin.credential.applicationDefault(), projectId: "woodybori" });
+const db = admin.firestore();
+const fcm = admin.messaging();
+
+const KST = 9 * 60 * 60e3;              // 한국은 서머타임이 없어 항상 UTC+9
+const MIN = 60e3, DAY = 1440 * MIN;
+const APP = "https://parkjintol.github.io/uri-calendar/";
+const now = Date.now();
+
+const pad = n => String(n).padStart(2, "0");
+const kstDate = ms => { const d = new Date(ms + KST); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+const startMs = (date, time) => {
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = (time || "09:00").split(":").map(Number);   // 종일 일정은 오전 9시 기준
+  return Date.UTC(y, m - 1, d, hh, mm) - KST;
+};
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+// 앱과 같은 반복 규칙 (그 달에 없는 날짜는 마지막 날로)
+function occursOn(e, day) {
+  if (!e.date || day < e.date) return false;
+  if (e.date === day) return true;
+  const a = parse(e.date), b = parse(day);
+  if (e.repeat === "weekly") return a.getUTCDay() === b.getUTCDay();
+  const last = new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 1, 0)).getUTCDate();
+  const t = Math.min(a.getUTCDate(), last);
+  if (e.repeat === "monthly") return t === b.getUTCDate();
+  if (e.repeat === "yearly") return a.getUTCMonth() === b.getUTCMonth() && t === b.getUTCDate();
+  return false;
+}
+function occurrencesBetween(e, lo, hi) {      // 시작 시각이 (lo, hi] 안에 드는 회차
+  const out = [];
+  for (let t = lo - DAY; t <= hi + DAY; t += DAY) {
+    const day = kstDate(t);
+    if (!occursOn(e, day)) continue;
+    const s = startMs(day, e.time);
+    if (s > lo && s <= hi && !out.includes(s)) out.push(s);
+  }
+  return out;
+}
+function whenText(start, allDay) {
+  const diff = Math.round((start - now) / MIN);
+  const d = new Date(start + KST);
+  const hm = allDay ? "종일" : `${d.getUTCHours()}:${pad(d.getUTCMinutes())}`;
+  const day = kstDate(start), today = kstDate(now), tomorrow = kstDate(now + DAY);
+  const dayWord = day === today ? "오늘" : day === tomorrow ? "내일" : `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
+  if (allDay) return diff >= 1440 || day !== today ? `${dayWord} 일정이에요 (${Math.max(1, Math.round(diff / 1440))}일 남음)` : "오늘 일정이에요";
+  if (diff <= 0) return diff > -60 ? `지금 시작해요 (${hm})` : `${dayWord} ${hm} 일정이에요`;
+  if (diff < 60) return `${diff}분 후 시작해요 (${dayWord} ${hm})`;
+  if (diff < 1440) return `${Math.floor(diff / 60)}시간${diff % 60 ? ` ${diff % 60}분` : ""} 후 시작해요 (${dayWord} ${hm})`;
+  return `${dayWord} ${hm} 일정이에요`;
+}
+
+const metaRef = db.doc("meta/notifier");
+const meta = (await metaRef.get()).data() || {};
+// 지난 실행 이후만 확인. 서버가 오래 멈췄다가 돌아와도 3시간 이전 알림은 보내지 않아요.
+const from = Math.max(meta.lastRun || now - 10 * MIN, now - 180 * MIN);
+
+const events = (await db.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() }));
+const due = [];
+for (const e of events) {
+  const rems = Array.isArray(e.reminders) ? e.reminders.filter(n => Number.isFinite(n) && n >= 0) : [];
+  for (const r of rems) {
+    for (const s of occurrencesBetween(e, from + r * MIN, now + r * MIN)) {
+      due.push({ title: e.title || "일정", body: whenText(s, !e.time), tag: `${e.id}-${s}-${r}` });
+    }
+  }
+}
+
+let sent = 0, removed = 0;
+if (due.length) {
+  const devices = (await db.collection("devices").get()).docs;
+  for (const n of due) {
+    for (const dev of devices) {
+      const token = dev.get("token");
+      if (!token) continue;
+      try {
+        await fcm.send({
+          token,
+          webpush: {
+            notification: { title: n.title, body: n.body, icon: `${APP}icons/icon-192.png`, badge: `${APP}icons/icon-192.png`, tag: n.tag },
+            fcmOptions: { link: APP }
+          }
+        });
+        sent++;
+      } catch (err) {
+        const code = err?.errorInfo?.code || err?.code || "";
+        if (code.includes("registration-token-not-registered") || code.includes("invalid-registration-token") || code.includes("invalid-argument")) {
+          await dev.ref.delete(); removed++;                 // 앱을 지웠거나 알림을 끈 기기
+        } else console.log("send failed:", code);
+      }
+    }
+  }
+}
+await metaRef.set({ lastRun: now }, { merge: true });
+console.log(`checked ${events.length} events, due ${due.length}, sent ${sent}, removed devices ${removed}`);
