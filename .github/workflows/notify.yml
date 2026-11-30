@@ -1,0 +1,48 @@
+name: 일정 알림 보내기
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"     # 5분마다 (GitHub 사정에 따라 몇 분 늦어질 수 있어요)
+  workflow_dispatch:
+
+permissions:
+  contents: write     # 저장소가 오래 조용하면 예약 실행이 멈추지 않게 가끔 빈 기록을 남겨요
+  id-token: write     # 키 없이 Google Cloud에 로그인 (Workload Identity)
+
+concurrency:
+  group: notify
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/83581286818/locations/global/workloadIdentityPools/github/providers/github
+          service_account: firebase-adminsdk-fbsvc@woodybori.iam.gserviceaccount.com
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install
+        working-directory: .github/scripts
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12 >/dev/null
+
+      - name: Send due reminders
+        run: node .github/scripts/notify.mjs
+
+      - name: Keep schedule alive
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $((now - last)) -gt 3888000 ]; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git commit --allow-empty -m "알림 예약 유지"
+            git push
+          fi
