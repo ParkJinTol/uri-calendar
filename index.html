@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script>try{var t=localStorage.getItem("uri-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
 <div id="boot" class="boot">우리 달력 불러오는 중…</div>
@@ -83,6 +84,15 @@
         <button class="btn big" type="submit">저장하기</button>
         <p class="ok" id="setOk" role="status"></p>
       </form>
+      <div class="form" style="margin-top:28px">
+        <h2>화면</h2>
+        <div class="theme-pick" role="group" aria-label="화면 모드">
+          <button type="button" data-theme-set="auto">자동</button>
+          <button type="button" data-theme-set="light">밝게</button>
+          <button type="button" data-theme-set="dark">어둡게</button>
+        </div>
+        <p class="m" style="color:var(--muted);font-size:14px;margin:0">자동은 폰의 다크 모드 설정을 따라가요. 이 폰에만 적용돼요.</p>
+      </div>
       <div class="acct">
         <p id="acctLine"></p>
         <button class="text-btn" id="signout" type="button">로그아웃</button>

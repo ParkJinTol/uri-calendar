@@ -185,6 +185,17 @@ function renderHeader() {
   if (m) { const n = dayDiff(m, ymd(new Date())); el.textContent = n >= 0 ? `우리 D+${n + 1}` : `D-${-n}`; el.hidden = false; } else el.hidden = true;
 }
 
+/* ---------- 화면 모드 ---------- */
+function themeNow() { try { return localStorage.getItem("uri-theme") || "auto"; } catch { return "auto"; } }
+function applyTheme(mode) {
+  const root = document.documentElement;
+  if (mode === "light" || mode === "dark") root.dataset.theme = mode; else delete root.dataset.theme;
+  try { mode === "auto" ? localStorage.removeItem("uri-theme") : localStorage.setItem("uri-theme", mode); } catch {}
+  const dark = mode === "dark" || (mode === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", dark ? "#18245f" : "#2445c8");
+  document.querySelectorAll("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === mode)));
+}
+
 /* ---------- 탭 ---------- */
 function go(tab) {
   ["cal", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
@@ -225,6 +236,7 @@ function bind() {
     const ev = e.target.closest("[data-ev]"); if (ev) openEv(S.events.find(x => x.id === ev.dataset.ev));
     const lg = e.target.closest("[data-log]"); if (lg) openLog(lg.dataset.log);
     const gt = e.target.closest("[data-go]"); if (gt) go(gt.dataset.go);
+    const th = e.target.closest("[data-theme-set]"); if (th) applyTheme(th.dataset.themeSet);
     const dl = e.target.closest("[data-dellog]");
     if (dl) { if (dl.dataset.armed) S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
   });
@@ -243,6 +255,8 @@ function bind() {
 
 async function main() {
   bind();
+  applyTheme(themeNow());
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(themeNow()));
   try {
     if (firebaseConfig) { const m = await import("./store-firebase.js"); S.store = await m.createStore(firebaseConfig); }
     else { const m = await import("./store-demo.js"); S.store = await m.createStore(); }

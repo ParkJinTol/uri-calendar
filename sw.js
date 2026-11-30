@@ -1,6 +1,6 @@
 // 앱 화면 파일을 저장해 두어 인터넷이 약해도 빨리 열리게 합니다.
 // 앱을 고친 뒤에는 VERSION 숫자를 올려 주세요.
-const VERSION = "uri-v1";
+const VERSION = "uri-v2";
 const SHELL = ["./", "index.html", "style.css", "app.js", "store-firebase.js", "store-demo.js", "firebase-config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
