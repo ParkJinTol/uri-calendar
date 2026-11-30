@@ -60,6 +60,11 @@ export async function createStore(config) {
       const q = F.query(logCol, F.where("at", ">=", sinceIso), F.orderBy("at", "desc"));
       return F.onSnapshot(q, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err);
     },
+    async queryLogs(sinceIso) {
+      const q = F.query(logCol, F.where("at", ">=", sinceIso), F.orderBy("at", "asc"));
+      const snap = await F.getDocs(q);
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    },
     addLog: l => F.addDoc(logCol, { ...l, ...stamp() }),
     deleteLog: id => F.deleteDoc(F.doc(logCol, id))
   };

@@ -61,6 +61,24 @@
           <div><div class="baby-name" id="babyName"></div><div class="baby-age" id="babyAge"></div></div>
           <div class="last" id="lastFeed"></div>
         </div>
+        <section class="chart-card" aria-labelledby="chartTitle">
+          <div class="chart-head">
+            <h3 id="chartTitle">성장 차트</h3>
+            <div class="gran" role="group" aria-label="기간 단위">
+              <button type="button" data-gran="hour">시간</button>
+              <button type="button" data-gran="day">일</button>
+              <button type="button" data-gran="month">월</button>
+              <button type="button" data-gran="year">년</button>
+            </div>
+          </div>
+          <div class="chips" id="chartChips" role="group" aria-label="보여줄 항목"></div>
+          <div class="fig" id="chartFig">
+            <svg id="chartSvg" role="img" aria-label="육아 기록 선 차트"></svg>
+            <div class="tip" id="chartTip" hidden></div>
+            <p class="chart-empty" id="chartEmpty" hidden></p>
+          </div>
+          <p class="chart-note" id="chartNote"></p>
+        </section>
         <div class="quick" id="quick"></div>
         <div class="day-head"><h3 id="logDayLabel">오늘 기록</h3>
           <div class="seg"><button type="button" id="logPrev" class="icon sm" aria-label="전날">‹</button><button type="button" id="logNext" class="icon sm" aria-label="다음날">›</button></div>

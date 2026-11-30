@@ -146,11 +146,12 @@ function renderBaby() {
   $("#quick").innerHTML = Object.entries(LOGT).map(([k, v]) => `<button type="button" data-log="${k}" style="--c:${v.c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${v.ic}</svg>${v.l}</button>`).join("");
   const today = ymd(new Date());
   $("#logDayLabel").textContent = S.logDay === today ? "오늘 기록" : `${nice(S.logDay)} 기록`;
-  $("#logNext").disabled = S.logDay >= today; $("#logPrev").disabled = S.logDay <= addDays(today, -6);
+  $("#logNext").disabled = S.logDay >= today; $("#logPrev").disabled = S.logDay <= addDays(today, -30);
   const day = S.logs.filter(l => (l.at || "").slice(0, 10) === S.logDay);
   const cnt = {}; let ml = 0;
   day.forEach(l => { cnt[l.type] = (cnt[l.type] || 0) + 1; if (l.type === "feed") { const n = parseFloat(l.amount); if (!isNaN(n)) ml += n; } });
   $("#logSum").innerHTML = Object.entries(LOGT).filter(([k]) => cnt[k]).map(([k, v]) => `<span class="pill" style="--c:${v.c}">${v.l} ${cnt[k]}번${k === "feed" && ml ? ` (${ml}ml)` : ""}</span>`).join("") || "";
+  renderChart();
   $("#logList").innerHTML = day.length ? day.map(l => `<li class="item" style="cursor:default"><span class="bar" style="background:${LOGT[l.type]?.c || "var(--t-baby)"}"></span><span class="main"><span class="t">${esc(LOGT[l.type]?.l || "기록")}${l.amount ? " · " + esc(l.amount) + (l.type === "feed" && /^\d+(\.\d+)?$/.test(l.amount) ? "ml" : "") : ""}</span><br><span class="m">${esc([l.note, l.byName].filter(Boolean).join(" · "))}</span></span><span class="when">${esc((l.at || "").slice(11, 16))}<br><button type="button" class="text-btn danger" data-dellog="${esc(l.id)}" style="min-height:36px;padding:0">삭제</button></span></li>`).join("") : `<li class="empty-line">이 날 기록이 없어요. 위 버튼으로 바로 남겨 보세요.</li>`;
 }
 let logType = "feed";
@@ -168,9 +169,152 @@ function openLog(t) {
 async function saveLog(ev) {
   ev.preventDefault();
   const at = $("#logAt").value; if (!at) return;
+  CH.remote = {};
   try { await S.store.addLog({ type: logType, at, amount: $("#logAmt").value.trim(), note: $("#logNote").value.trim() }); $("#logDlg").close(); S.logDay = at.slice(0, 10); renderBaby(); }
   catch (e) { notice("기록하지 못했어요. 인터넷 연결을 확인해 주세요."); }
 }
+
+/* ---------- 성장 차트 ---------- */
+const CH_KEYS = ["feed", "diaper", "sleep", "health"];
+const CH_UNIT = { feed: "ml", diaper: "회", sleep: "분", health: "회" };
+const CH_LEFT = ["feed", "sleep"];           // ml·분 → 왼쪽 축
+const GRAN_NOTE = { hour: "", day: "최근 14일, 하루 합계", month: "최근 12개월, 한 달 합계", year: "연도별 합계" };
+const CH = { gran: "day", on: { feed: true, diaper: true, sleep: true, health: true }, remote: {}, idx: null };
+try { const g = localStorage.getItem("uri-chart-gran"); if (g) CH.gran = g; const o = JSON.parse(localStorage.getItem("uri-chart-on") || "null"); if (o) Object.assign(CH.on, o); } catch {}
+
+// "1시간 30분", "1.5시간", "90분", "90" → 분
+function sleepMin(s) {
+  s = String(s || "");
+  const h = s.match(/(\d+(?:\.\d+)?)\s*(시간|h)/i), m = s.match(/(\d+)\s*(분|min|m(?!l))/i);
+  if (h || m) return Math.round((h ? parseFloat(h[1]) * 60 : 0) + (m ? parseInt(m[1], 10) : 0));
+  const n = parseFloat(s); return isNaN(n) ? 0 : Math.round(n);
+}
+function logValue(l) {
+  if (l.type === "feed") { const n = parseFloat(l.amount); return isNaN(n) ? 0 : n; }
+  if (l.type === "sleep") return sleepMin(l.amount);
+  if (l.type === "diaper" || l.type === "health") return 1;
+  return 0;
+}
+function chartBuckets() {
+  const today = ymd(new Date()); const keys = [], labels = [], full = [];
+  if (CH.gran === "hour") {
+    for (let h = 0; h < 24; h++) { keys.push(pad(h)); labels.push(`${h}시`); full.push(`${nice(S.logDay)} ${h}시`); }
+    return { keys, labels, full, keyOf: l => (l.at || "").slice(0, 10) === S.logDay ? (l.at || "").slice(11, 13) : null };
+  }
+  if (CH.gran === "day") {
+    for (let i = 13; i >= 0; i--) { const d = addDays(today, -i), dt = parse(d); keys.push(d); labels.push(`${dt.getMonth() + 1}/${dt.getDate()}`); full.push(nice(d)); }
+    return { keys, labels, full, keyOf: l => (l.at || "").slice(0, 10) };
+  }
+  if (CH.gran === "month") {
+    const t = new Date();
+    for (let i = 11; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth() - i, 1); keys.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); labels.push(`${d.getMonth() + 1}월`); full.push(`${d.getFullYear()}년 ${d.getMonth() + 1}월`); }
+    return { keys, labels, full, keyOf: l => (l.at || "").slice(0, 7) };
+  }
+  const src = chartSource(); const thisY = new Date().getFullYear();
+  let first = src.reduce((m, l) => Math.min(m, parseInt((l.at || "").slice(0, 4), 10) || thisY), thisY);
+  first = Math.min(first, thisY - 2);
+  for (let y = first; y <= thisY; y++) { keys.push(String(y)); labels.push(`${y}`); full.push(`${y}년`); }
+  return { keys, labels, full, keyOf: l => (l.at || "").slice(0, 4) };
+}
+function chartSince() {
+  const t = new Date();
+  if (CH.gran === "month") { const d = new Date(t.getFullYear(), t.getMonth() - 11, 1); return `${ymd(d)}T00:00`; }
+  if (CH.gran === "year") return "0000";
+  return null;
+}
+function chartSource() { return chartSince() ? (CH.remote[CH.gran] || []) : S.logs; }
+async function loadRemote(force) {
+  const since = chartSince(); if (!since || !S.store) return;
+  if (!force && CH.remote[CH.gran]) return;
+  const g = CH.gran;
+  try { CH.remote[g] = await S.store.queryLogs(since); } catch (e) { CH.remote[g] = CH.remote[g] || []; notice("차트 기록을 불러오지 못했어요. 인터넷 연결을 확인해 주세요."); }
+  if (CH.gran === g) drawChart();
+}
+function niceMax(v) {
+  // 눈금 4칸이 딱 떨어지는 둥근 숫자로 맞춰요 (예: 0·3·6·9·12, 0·500·1,000…)
+  if (v <= 0) return 4;
+  const raw = v / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+  const m = [1, 2, 3, 4, 5, 6, 8, 10].find(x => n <= x + 1e-9);
+  return Math.max(1, m * p) * 4;
+}
+const fmt = n => Math.round(n).toLocaleString("ko-KR");
+function renderChartControls() {
+  document.querySelectorAll("[data-gran]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.gran === CH.gran)));
+  $("#chartChips").innerHTML = CH_KEYS.map(k => `<button type="button" data-chip="${k}" aria-pressed="${!!CH.on[k]}" style="--c:${LOGT[k].c}">${LOGT[k].l} <small>(${CH_UNIT[k]})</small></button>`).join("");
+}
+let chartData = null;
+function drawChart() {
+  const svg = $("#chartSvg"), fig = $("#chartFig"); if (!svg || $("#babyMain").hidden) return;
+  const W = fig.clientWidth, H = fig.clientHeight; if (!W) return;
+  const bk = chartBuckets(); const src = chartSource();
+  const active = CH_KEYS.filter(k => CH.on[k]);
+  const series = {};
+  CH_KEYS.forEach(k => { series[k] = bk.keys.map(() => 0); });
+  const pos = new Map(bk.keys.map((k, i) => [k, i]));
+  src.forEach(l => { if (!series[l.type]) return; const i = pos.get(bk.keyOf(l)); if (i !== undefined) series[l.type][i] += logValue(l); });
+  const left = active.filter(k => CH_LEFT.includes(k)), right = active.filter(k => !CH_LEFT.includes(k));
+  const dual = left.length && right.length;
+  const axisOf = k => (dual ? (CH_LEFT.includes(k) ? "L" : "R") : "L");
+  const maxL = niceMax(Math.max(0, ...active.filter(k => axisOf(k) === "L").flatMap(k => series[k])));
+  const maxR = niceMax(Math.max(0, ...active.filter(k => axisOf(k) === "R").flatMap(k => series[k])));
+  const unitL = dual || left.length ? (left.length ? [...new Set(left.map(k => CH_UNIT[k]))].join("·") : "") : "회";
+  const padL = 44, padR = dual ? 36 : 12, padT = 18, padB = 26;
+  const iw = W - padL - padR, ih = H - padT - padB, n = bk.keys.length;
+  const X = i => padL + (n === 1 ? iw / 2 : (iw * i) / (n - 1));
+  const Y = (v, ax) => padT + ih - (ih * v) / (ax === "R" ? maxR : maxL);
+  chartData = { bk, series, active, X, n, padL, iw };
+  const hasData = active.some(k => series[k].some(v => v > 0));
+  $("#chartEmpty").hidden = active.length && hasData;
+  $("#chartEmpty").textContent = !active.length ? "보고 싶은 항목을 하나 이상 켜 주세요." : "이 기간에는 아직 기록이 없어요. 기록이 쌓이면 여기에 그래프가 그려져요.";
+  let h = "";
+  for (let g = 0; g <= 4; g++) {
+    const y = padT + (ih * g) / 4;
+    h += `<line x1="${padL}" x2="${W - padR}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`;
+    h += `<text x="${padL - 6}" y="${y + 4}" text-anchor="end">${fmt(maxL * (1 - g / 4))}</text>`;
+    if (dual) h += `<text x="${W - padR + 6}" y="${y + 4}">${fmt(maxR * (1 - g / 4))}</text>`;
+  }
+  h += `<text x="${padL - 6}" y="${padT - 6}" text-anchor="end">${esc(unitL)}</text>`;
+  if (dual) h += `<text x="${W - padR + 6}" y="${padT - 6}">회</text>`;
+  const every = Math.max(1, Math.ceil(n / Math.max(3, Math.floor(iw / 48))));
+  // 마지막 칸부터 거꾸로 일정 간격마다 이름표를 달아 겹치지 않게 해요
+  bk.labels.forEach((lb, i) => { if ((n - 1 - i) % every === 0) h += `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === n - 1 && n > 1 ? "end" : i === 0 ? "start" : "middle"}">${esc(lb)}</text>`; });
+  const live = CH.gran !== "hour" && n > 1;   // 오늘·이번 달·올해는 아직 진행 중
+  if (hasData) active.forEach(k => {
+    const ax = axisOf(k), c = LOGT[k].c, pt = i => `${X(i).toFixed(1)},${Y(series[k][i], ax).toFixed(1)}`;
+    const solidEnd = live ? n - 2 : n - 1;
+    h += `<polyline points="${series[k].slice(0, solidEnd + 1).map((_, i) => pt(i)).join(" ")}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (live) h += `<polyline points="${pt(n - 2)} ${pt(n - 1)}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 4" opacity=".7"/>`;
+    series[k].forEach((v, i) => {
+      if (!(v > 0 || n <= 14)) return;
+      const isLive = live && i === n - 1;
+      h += `<circle cx="${X(i)}" cy="${Y(v, ax)}" r="${v > 0 ? 3.5 : 2}" fill="${isLive ? "var(--card)" : v > 0 ? c : "var(--line)"}" stroke="${isLive ? c : "none"}" stroke-width="2"/>`;
+    });
+  });
+  if (CH.idx !== null && CH.idx < n && hasData) {
+    h += `<line x1="${X(CH.idx)}" x2="${X(CH.idx)}" y1="${padT}" y2="${padT + ih}" stroke="var(--muted)" stroke-dasharray="3 3"/>`;
+  }
+  h += `<rect x="${padL}" y="0" width="${iw}" height="${H}" fill="transparent" id="chartHit"/>`;
+  svg.innerHTML = h;
+  renderTip();
+  $("#chartNote").textContent = (CH.gran === "hour" ? `${nice(S.logDay)} 시간대별 합계 (아래 기록 날짜를 바꾸면 따라 바뀌어요)` : GRAN_NOTE[CH.gran]) + (dual ? " · 왼쪽 축: ml·분, 오른쪽 축: 횟수" : "") + (CH.gran !== "hour" ? " · 점선은 아직 진행 중인 기간이에요" : "");
+}
+function renderTip() {
+  const tip = $("#chartTip"); const d = chartData;
+  if (!d || CH.idx === null || CH.idx >= d.n || !d.active.length) { tip.hidden = true; return; }
+  const i = CH.idx;
+  tip.innerHTML = `<b>${esc(d.bk.full[i])}</b>` + d.active.map(k => `<span><i style="background:${LOGT[k].c}"></i>${LOGT[k].l} ${fmt(d.series[k][i])}${CH_UNIT[k]}</span>`).join("");
+  tip.hidden = false;
+  const W = $("#chartFig").clientWidth, tw = tip.offsetWidth, x = d.X(i);
+  tip.style.left = `${Math.min(Math.max(4, x > W / 2 ? x - tw - 10 : x + 10), W - tw - 4)}px`;
+}
+function chartPointer(e) {
+  const d = chartData; if (!d) return;
+  const r = $("#chartSvg").getBoundingClientRect(); const x = e.clientX - r.left;
+  const i = d.n === 1 ? 0 : Math.round(((x - d.padL) / d.iw) * (d.n - 1));
+  CH.idx = Math.min(d.n - 1, Math.max(0, i)); drawChart();
+}
+function saveChartPrefs() { try { localStorage.setItem("uri-chart-gran", CH.gran); localStorage.setItem("uri-chart-on", JSON.stringify(CH.on)); } catch {} }
+function renderChart() { renderChartControls(); drawChart(); loadRemote(false); }
 
 /* ---------- 설정 ---------- */
 function fillSettings() {
@@ -207,6 +351,7 @@ function go(tab) {
   ["cal", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
   document.querySelectorAll(".tabs button").forEach(b => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   window.scrollTo(0, 0);
+  if (tab === "baby") requestAnimationFrame(drawChart);
 }
 
 /* ---------- 시작 ---------- */
@@ -223,7 +368,7 @@ function startData() {
   const timer = setTimeout(() => { if (!loaded && S.store.mode === "firebase") notice("서버에 연결하는 중이에요. 인터넷 연결을 확인해 주세요."); }, 10000);
   S.unsubs.push(S.store.onEvents(list => { loaded = true; clearTimeout(timer); if (S.store.mode === "firebase") notice(""); S.events = list; renderCal(); }, onDataError));
   S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderCal(); renderBaby(); }, onDataError));
-  S.unsubs.push(S.store.onLogs(`${addDays(ymd(new Date()), -6)}T00:00`, list => { S.logs = list; renderBaby(); }, onDataError));
+  S.unsubs.push(S.store.onLogs(`${addDays(ymd(new Date()), -30)}T00:00`, list => { S.logs = list; renderBaby(); }, onDataError));
   if (S.store.mode === "demo") notice("미리보기 모드예요. 지금은 이 기기에만 저장되고, Firebase를 연결하면 둘이 함께 써요.");
 }
 function stopData() { S.unsubs.forEach(u => { try { u(); } catch {} }); S.unsubs = []; S.started = false; }
@@ -244,7 +389,7 @@ function bind() {
     const gt = e.target.closest("[data-go]"); if (gt) go(gt.dataset.go);
     const th = e.target.closest("[data-theme-set]"); if (th) applyTheme(th.dataset.themeSet);
     const dl = e.target.closest("[data-dellog]");
-    if (dl) { if (dl.dataset.armed) S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
+    if (dl) { if (dl.dataset.armed) { CH.remote = {}; S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); } else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
   });
   $("#addEv").addEventListener("click", () => openEv(null));
   $("#evForm").addEventListener("submit", saveEv);
@@ -255,6 +400,12 @@ function bind() {
   $("#logPrev").addEventListener("click", () => { S.logDay = addDays(S.logDay, -1); renderBaby(); });
   $("#logNext").addEventListener("click", () => { S.logDay = addDays(S.logDay, 1); renderBaby(); });
   $("#setForm").addEventListener("submit", saveSettings);
+  document.querySelectorAll("[data-gran]").forEach(b => b.addEventListener("click", () => { CH.gran = b.dataset.gran; CH.idx = null; saveChartPrefs(); renderChart(); }));
+  $("#chartChips").addEventListener("click", e => { const c = e.target.closest("[data-chip]"); if (!c) return; CH.on[c.dataset.chip] = !CH.on[c.dataset.chip]; saveChartPrefs(); renderChart(); });
+  $("#chartSvg").addEventListener("pointerdown", chartPointer);
+  $("#chartSvg").addEventListener("pointermove", e => { if (e.pointerType === "mouse" || e.buttons) chartPointer(e); });
+  $("#chartFig").addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { CH.idx = null; drawChart(); } });
+  const chartRO = new ResizeObserver(() => drawChart()); chartRO.observe($("#chartFig"));
   document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => go(b.dataset.tab)));
   setInterval(() => { if (!$("#babyMain").hidden) renderLastFeed(); }, 60000);
 }

@@ -31,6 +31,7 @@ export async function createStore() {
       const f = () => cb(state.logs.filter(l => l.at >= since).sort((a, b) => b.at.localeCompare(a.at)));
       subs.logs.add(f); f(); return () => subs.logs.delete(f);
     },
+    async queryLogs(since) { return state.logs.filter(l => l.at >= since).sort((a, b) => a.at.localeCompare(b.at)); },
     async addLog(l) { state.logs.push({ id: id(), ...l, ...stamp() }); emit("logs"); },
     async deleteLog(i) { state.logs = state.logs.filter(x => x.id !== i); emit("logs"); }
   };
