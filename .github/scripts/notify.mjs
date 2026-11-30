@@ -1,11 +1,28 @@
 // 우리 달력 일정 알림 보내기
 // GitHub Actions가 5분마다 실행해요. 지난 실행 이후 알림 시각이 된 일정을 찾아 등록된 폰에 보내요.
 // 로그는 공개 저장소에서 누구나 볼 수 있으니 일정 내용은 절대 출력하지 않아요 (개수만 출력).
-import admin from "firebase-admin";
+// 키 없는 연결(Workload Identity)을 지원하는 구글 공식 라이브러리를 써요
+import { Firestore } from "@google-cloud/firestore";
+import { GoogleAuth } from "google-auth-library";
 
-admin.initializeApp({ credential: admin.credential.applicationDefault(), projectId: "woodybori" });
-const db = admin.firestore();
-const fcm = admin.messaging();
+const PROJECT = "woodybori";
+const db = new Firestore({ projectId: PROJECT });
+const gauth = new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/firebase.messaging"] });
+async function sendPush(message) {
+  const client = await gauth.getClient();
+  const { token } = await client.getAccessToken();
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ message })
+  });
+  if (res.ok) return;
+  const body = await res.json().catch(() => ({}));
+  const err = new Error("fcm");
+  err.status = res.status;
+  err.code = body?.error?.details?.find(d => d.errorCode)?.errorCode || body?.error?.status || String(res.status);
+  throw err;
+}
 
 const KST = 9 * 60 * 60e3;              // 한국은 서머타임이 없어 항상 UTC+9
 const MIN = 60e3, DAY = 1440 * MIN;
@@ -79,17 +96,17 @@ if (due.length) {
       const token = dev.get("token");
       if (!token) continue;
       try {
-        await fcm.send({
+        await sendPush({
           token,
           webpush: {
             notification: { title: n.title, body: n.body, icon: `${APP}icons/icon-192.png`, badge: `${APP}icons/icon-192.png`, tag: n.tag },
-            fcmOptions: { link: APP }
+            fcm_options: { link: APP }
           }
         });
         sent++;
       } catch (err) {
-        const code = err?.errorInfo?.code || err?.code || "";
-        if (code.includes("registration-token-not-registered") || code.includes("invalid-registration-token") || code.includes("invalid-argument")) {
+        const code = String(err?.code || "");
+        if (code === "UNREGISTERED" || code === "INVALID_ARGUMENT" || err?.status === 404) {
           await dev.ref.delete(); removed++;                 // 앱을 지웠거나 알림을 끈 기기
         } else console.log("send failed:", code);
       }
