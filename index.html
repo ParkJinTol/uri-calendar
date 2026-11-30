@@ -103,6 +103,12 @@
         <p class="ok" id="setOk" role="status"></p>
       </form>
       <div class="form" style="margin-top:28px">
+        <h2>알림</h2>
+        <p class="m" id="notiStatus" style="margin:0;color:var(--muted)"></p>
+        <button class="btn big" type="button" id="notiOn">이 폰에서 알림 받기</button>
+        <button class="text-btn" type="button" id="notiTest" hidden>이 폰에 시험 알림 띄워 보기</button>
+      </div>
+      <div class="form" style="margin-top:28px">
         <h2>화면</h2>
         <div class="theme-pick" role="group" aria-label="화면 모드">
           <button type="button" data-theme-set="auto">자동</button>
@@ -135,6 +141,15 @@
     </div>
     <fieldset><legend>누구 일정</legend><div class="tags" id="evTags"></div></fieldset>
     <label>반복<select id="evRepeat"><option value="none">반복 안 함</option><option value="weekly">매주</option><option value="monthly">매달</option><option value="yearly">매년 (생일·기념일)</option></select></label>
+    <fieldset><legend>알림</legend>
+      <div class="tags rem" id="evRem"></div>
+      <div class="rem-custom">
+        <input id="remNum" type="number" inputmode="numeric" min="1" max="999" placeholder="숫자" aria-label="직접 입력할 알림 시간">
+        <select id="remUnit" aria-label="단위"><option value="1">분 전</option><option value="60">시간 전</option><option value="1440" selected>일 전</option></select>
+        <button class="text-btn" type="button" id="remAdd">추가</button>
+      </div>
+      <p class="hint" id="remHint">시간을 비워 둔 종일 일정은 그날 오전 9시를 기준으로 알려 드려요.</p>
+    </fieldset>
     <label>메모<textarea id="evMemo" maxlength="300" placeholder="선물 사기, 예약 번호 등"></textarea></label>
     <p class="err" id="evErr" role="alert"></p>
     <div class="actions">

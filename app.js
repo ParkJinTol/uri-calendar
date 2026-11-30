@@ -70,12 +70,29 @@ function renderCal() {
 function evItem(e, day) {
   const t = tagOf(e.tag);
   const when = day ? (day === ymd(new Date()) ? "오늘" : `${nice(day)}`) : (e.time || "종일");
-  const extra = [day && e.time, REPEAT[e.repeat], t.l, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
+  const rem = Array.isArray(e.reminders) && e.reminders.length ? `알림 ${e.reminders.map(remLabel).join(", ")}` : "";
+  const extra = [day && e.time, REPEAT[e.repeat], t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
   return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
 }
 
 /* ---------- 일정 창 ---------- */
 let editing = null, delArmed = false;
+/* ---------- 일정 알림 ---------- */
+const REM_PRESETS = [0, 10, 30, 60, 1440, 4320, 10080];
+function remLabel(m) {
+  if (m === 0) return "정시";
+  if (m % 10080 === 0) return `${m / 10080}주 전`;
+  if (m % 1440 === 0) return `${m / 1440}일 전`;
+  if (m % 60 === 0) return `${m / 60}시간 전`;
+  if (m > 60) return `${Math.floor(m / 60)}시간 ${m % 60}분 전`;
+  return `${m}분 전`;
+}
+let remSel = new Set();
+function renderRem() {
+  const all = [...new Set([...REM_PRESETS, ...remSel])].sort((a, b) => a - b);
+  $("#evRem").innerHTML = all.map(m => `<label><input type="checkbox" value="${m}" ${remSel.has(m) ? "checked" : ""}><span style="color:var(--ink)">${esc(remLabel(m))}</span></label>`).join("");
+}
+
 function openEv(e) {
   editing = e || null; delArmed = false;
   $("#evTitle").textContent = e ? "일정 고치기" : "일정 추가";
@@ -84,6 +101,8 @@ function openEv(e) {
   $("#evTime").value = e?.time || "";
   $("#evRepeat").value = e?.repeat || "none";
   $("#evMemo").value = e?.memo || "";
+  remSel = new Set(Array.isArray(e?.reminders) ? e.reminders.filter(n => Number.isFinite(n)) : []);
+  renderRem(); $("#remNum").value = "";
   const cur = e?.tag || "together";
   $("#evTags").innerHTML = TAGS().map(t => `<label style="color:${t.c}"><input type="radio" name="tag" value="${t.k}" ${t.k === cur ? "checked" : ""}><span class="dot" style="background:${t.c}"></span><span style="color:var(--ink)">${esc(t.l)}</span></label>`).join("");
   $("#evDel").hidden = !e; $("#evDel").textContent = "삭제";
@@ -96,7 +115,8 @@ async function saveEv(ev) {
   const data = {
     title: $("#evName").value.trim(), date: $("#evDate").value, time: $("#evTime").value,
     repeat: $("#evRepeat").value, memo: $("#evMemo").value.trim(),
-    tag: (document.querySelector("#evTags input:checked") || {}).value || "together"
+    tag: (document.querySelector("#evTags input:checked") || {}).value || "together",
+    reminders: [...remSel].sort((a, b) => a - b)
   };
   if (!data.title) { $("#evErr").textContent = "무엇을 하는지 적어 주세요."; return; }
   if (!data.date) { $("#evErr").textContent = "날짜를 골라 주세요."; return; }
@@ -346,6 +366,34 @@ function applyTheme(mode) {
   document.querySelectorAll("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === mode)));
 }
 
+/* ---------- 이 폰 알림 켜기 ---------- */
+function notiSupported() { return "Notification" in window && "serviceWorker" in navigator && S.store?.enablePush; }
+function renderNoti() {
+  const st = $("#notiStatus"), on = $("#notiOn"), test = $("#notiTest");
+  if (!notiSupported()) { st.textContent = S.store?.mode === "demo" ? "미리보기 모드에서는 알림을 쓸 수 없어요." : "이 브라우저는 알림을 지원하지 않아요. 설치한 우리 달력 앱이나 Chrome에서 열어 주세요."; on.hidden = true; test.hidden = true; return; }
+  const p = Notification.permission;
+  let saved = false; try { saved = localStorage.getItem("uri-push") === "1"; } catch {}
+  if (p === "denied") { st.textContent = "알림이 차단돼 있어요. 폰 설정 > 애플리케이션 > 우리 달력(또는 Chrome) > 알림에서 허용해 주세요."; on.hidden = true; test.hidden = true; return; }
+  if (p === "granted" && saved) { st.textContent = "이 폰에서 알림을 받고 있어요. 일정을 만들 때 알림 시점을 골라 주세요. 알림은 정한 시각보다 5~15분쯤 늦게 올 수 있어요."; on.textContent = "알림 다시 연결하기"; on.hidden = false; test.hidden = false; return; }
+  st.textContent = "켜 두면 두 분 폰 모두에 일정 알림이 와요. 각자 폰에서 한 번씩 켜 주세요.";
+  on.textContent = "이 폰에서 알림 받기"; on.hidden = false; test.hidden = true;
+}
+async function enableNoti() {
+  const on = $("#notiOn"); on.disabled = true; $("#notiStatus").textContent = "알림을 연결하는 중이에요…";
+  try {
+    const p = await Notification.requestPermission();
+    if (p !== "granted") { renderNoti(); return; }
+    await S.store.enablePush();
+    try { localStorage.setItem("uri-push", "1"); } catch {}
+    renderNoti();
+  } catch (e) { console.error(e); $("#notiStatus").textContent = "알림을 연결하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."; }
+  finally { on.disabled = false; }
+}
+async function testNoti() {
+  try { const reg = await navigator.serviceWorker.ready; await reg.showNotification("우리 달력", { body: "알림이 이렇게 보여요.", icon: "icons/icon-192.png", tag: "test" }); }
+  catch { $("#notiStatus").textContent = "시험 알림을 띄우지 못했어요."; }
+}
+
 /* ---------- 탭 ---------- */
 function go(tab) {
   ["cal", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
@@ -400,6 +448,15 @@ function bind() {
   $("#logPrev").addEventListener("click", () => { S.logDay = addDays(S.logDay, -1); renderBaby(); });
   $("#logNext").addEventListener("click", () => { S.logDay = addDays(S.logDay, 1); renderBaby(); });
   $("#setForm").addEventListener("submit", saveSettings);
+  $("#evRem").addEventListener("change", e => { const v = Number(e.target.value); if (e.target.checked) remSel.add(v); else remSel.delete(v); });
+  $("#remAdd").addEventListener("click", () => {
+    const n = parseInt($("#remNum").value, 10), u = Number($("#remUnit").value);
+    if (!(n > 0) || n > 999) { $("#evErr").textContent = "알림 시간은 1~999 사이 숫자로 적어 주세요."; return; }
+    const m = n * u; if (m > 525600) { $("#evErr").textContent = "알림은 1년 전까지만 정할 수 있어요."; return; }
+    $("#evErr").textContent = ""; remSel.add(m); $("#remNum").value = ""; renderRem();
+  });
+  $("#notiOn").addEventListener("click", enableNoti);
+  $("#notiTest").addEventListener("click", testNoti);
   document.querySelectorAll("[data-gran]").forEach(b => b.addEventListener("click", () => { CH.gran = b.dataset.gran; CH.idx = null; saveChartPrefs(); renderChart(); }));
   $("#chartChips").addEventListener("click", e => { const c = e.target.closest("[data-chip]"); if (!c) return; CH.on[c.dataset.chip] = !CH.on[c.dataset.chip]; saveChartPrefs(); renderChart(); });
   $("#chartSvg").addEventListener("pointerdown", chartPointer);
@@ -425,7 +482,8 @@ async function main() {
     if (u) {
       $("#login").hidden = true; $("#app").hidden = false;
       $("#acctLine").textContent = S.store.mode === "demo" ? "미리보기 모드 (로그인 없음)" : `${u.name} (${u.email})로 로그인됨`;
-      startData();
+      startData(); renderNoti();
+      if (S.store.mode === "firebase" && "Notification" in window && Notification.permission === "granted") { try { if (localStorage.getItem("uri-push") === "1") S.store.enablePush().catch(() => {}); } catch {} }
     } else { stopData(); $("#app").hidden = true; $("#login").hidden = false; }
   });
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {

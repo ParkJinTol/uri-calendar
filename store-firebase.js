@@ -65,6 +65,17 @@ export async function createStore(config) {
       const snap = await F.getDocs(q);
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     },
+    // 이 폰을 알림 받을 기기로 등록 (토큰은 기기마다 달라요)
+    async enablePush() {
+      const M = await import(`${base}/firebase-messaging.js`);
+      if (!(await M.isSupported())) throw new Error("push-unsupported");
+      const reg = await navigator.serviceWorker.ready;
+      const token = await M.getToken(M.getMessaging(app), { vapidKey: config.vapidKey, serviceWorkerRegistration: reg });
+      if (!token) throw new Error("no-token");
+      const id = token.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 400);
+      await F.setDoc(F.doc(db, "devices", id), { token, uid: current?.uid || "", name: current?.name || "", ua: navigator.userAgent.slice(0, 200), updatedAt: F.serverTimestamp() });
+      return true;
+    },
     addLog: l => F.addDoc(logCol, { ...l, ...stamp() }),
     deleteLog: id => F.deleteDoc(F.doc(logCol, id))
   };

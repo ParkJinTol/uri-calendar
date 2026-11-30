@@ -6,5 +6,7 @@ export const firebaseConfig = {
   projectId: "woodybori",
   storageBucket: "woodybori.firebasestorage.app",
   messagingSenderId: "83581286818",
-  appId: "1:83581286818:web:e2618665b7bac69d711afb"
+  appId: "1:83581286818:web:e2618665b7bac69d711afb",
+  // 웹 푸시(일정 알림)용 공개 키
+  vapidKey: "BA5nDz9xlwL-aAu1nJWdcOwRf9eyGcao3fqcHSNJzLamp6ULHncCpq2IVh0U5AuUC1RtXm0iyS5R-flneE9WvO4"
 };

@@ -145,3 +145,11 @@ dialog::backdrop{background:rgba(10,14,40,.45)}
 .tip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .chart-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);margin:0;padding:0 20px}
 .chart-note{color:var(--muted);font-size:13px;margin:6px 2px 0}
+
+/* 알림 선택 */
+.rem-custom{display:flex;gap:8px;align-items:center;margin-top:8px}
+.rem-custom input{width:90px;flex:none}
+.rem-custom select{width:auto;flex:1}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+.tags.rem label{color:var(--accent-ink)}
+dialog{max-height:calc(100dvh - 24px);overflow:auto}
