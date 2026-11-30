@@ -1,0 +1,16 @@
+{
+  "name": "우리 달력",
+  "short_name": "우리 달력",
+  "description": "둘이 함께 쓰는 일정과 육아 기록",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2445c8",
+  "theme_color": "#2445c8",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

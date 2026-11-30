@@ -1,0 +1,37 @@
+// 미리보기 저장소: Firebase 설정 전, 이 기기 안에만 저장합니다.
+const KEY = "uri-demo-v1";
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+let state = Object.assign({ events: [], logs: [], settings: {} }, load());
+const subs = { events: new Set(), logs: new Set(), settings: new Set() };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+const emit = k => { save(); subs[k].forEach(f => f()); };
+const id = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const me = { uid: "demo", name: "나 (미리보기)", email: "" };
+const stamp = () => ({ byUid: me.uid, byName: me.name });
+
+export async function createStore() {
+  let signed = true;
+  const authCbs = [];
+  return {
+    mode: "demo",
+    onAuth(cb) { authCbs.push(cb); cb(signed ? me : null); },
+    async signIn() { signed = true; authCbs.forEach(f => f(me)); },
+    async signOut() { signed = false; authCbs.forEach(f => f(null)); },
+    user: () => (signed ? me : null),
+
+    onEvents(cb) { const f = () => cb(state.events.slice()); subs.events.add(f); f(); return () => subs.events.delete(f); },
+    async addEvent(e) { state.events.push({ id: id(), ...e, ...stamp() }); emit("events"); },
+    async updateEvent(i, e) { state.events = state.events.map(x => x.id === i ? { ...x, ...e, ...stamp() } : x); emit("events"); },
+    async deleteEvent(i) { state.events = state.events.filter(x => x.id !== i); emit("events"); },
+
+    onSettings(cb) { const f = () => cb({ ...state.settings }); subs.settings.add(f); f(); return () => subs.settings.delete(f); },
+    async saveSettings(s) { state.settings = { ...state.settings, ...s }; emit("settings"); },
+
+    onLogs(since, cb) {
+      const f = () => cb(state.logs.filter(l => l.at >= since).sort((a, b) => b.at.localeCompare(a.at)));
+      subs.logs.add(f); f(); return () => subs.logs.delete(f);
+    },
+    async addLog(l) { state.logs.push({ id: id(), ...l, ...stamp() }); emit("logs"); },
+    async deleteLog(i) { state.logs = state.logs.filter(x => x.id !== i); emit("logs"); }
+  };
+}
