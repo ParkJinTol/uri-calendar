@@ -386,7 +386,11 @@ async function enableNoti() {
     await S.store.enablePush();
     try { localStorage.setItem("uri-push", "1"); } catch {}
     renderNoti();
-  } catch (e) { console.error(e); $("#notiStatus").textContent = "알림을 연결하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."; }
+  } catch (e) {
+    console.error(e);
+    const why = String(e?.code || e?.message || e).slice(0, 80);
+    $("#notiStatus").textContent = `알림을 연결하지 못했어요. 다시 눌러 주세요. (오류 내용: ${why})`;
+  }
   finally { on.disabled = false; }
 }
 async function testNoti() {
