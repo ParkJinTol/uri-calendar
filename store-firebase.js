@@ -13,10 +13,12 @@ export async function createStore(config) {
     localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() })
   });
 
-  let current = null;
+  let current = null, authKnown = false;
   const authWaiters = [];
+  // 저장된 로그인 상태를 확인한 뒤에만 화면을 정해요 (앱을 열 때 로그인 화면이 잠깐 번쩍이는 것 방지)
   A.onAuthStateChanged(auth, u => {
     current = u ? { uid: u.uid, name: u.displayName || u.email || "", email: u.email || "" } : null;
+    authKnown = true;
     authWaiters.forEach(f => f(current));
   });
   A.getRedirectResult(auth).catch(() => {});
@@ -28,7 +30,7 @@ export async function createStore(config) {
 
   return {
     mode: "firebase",
-    onAuth(cb) { authWaiters.push(cb); cb(current); },
+    onAuth(cb) { authWaiters.push(cb); if (authKnown) cb(current); },
     async signIn() {
       const p = new A.GoogleAuthProvider();
       p.setCustomParameters({ prompt: "select_account" });

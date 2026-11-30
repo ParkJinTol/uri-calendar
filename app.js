@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pad = n => String(n).padStart(2, "0");
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const parse = s => { const [y, m, d] = String(s || "").split("-").map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
 const dayDiff = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -28,8 +28,11 @@ function occursOn(e, day) {
   if (e.date === day) return true;
   const a = parse(e.date), b = parse(day);
   if (e.repeat === "weekly") return a.getDay() === b.getDay();
-  if (e.repeat === "monthly") return a.getDate() === b.getDate();
-  if (e.repeat === "yearly") return a.getDate() === b.getDate() && a.getMonth() === b.getMonth();
+  // 31일·29일처럼 그 달에 없는 날짜는 그 달의 마지막 날로 맞춰요
+  const lastDay = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
+  const target = Math.min(a.getDate(), lastDay);
+  if (e.repeat === "monthly") return target === b.getDate();
+  if (e.repeat === "yearly") return a.getMonth() === b.getMonth() && target === b.getDate();
   return false;
 }
 const eventsOn = day => S.events.filter(e => occursOn(e, day)).sort((x, y) => (x.time || "").localeCompare(y.time || ""));
@@ -113,11 +116,11 @@ async function delEv() {
 
 /* ---------- 육아 ---------- */
 const LOGT = {
-  feed: { l: "수유", amt: "양 (예: 120ml)", ic: '<path d="M9 2h6M10 2v3l-2 3v12a2 2 0 002 2h4a2 2 0 002-2V8l-2-3V2"/><path d="M8 13h8"/>' },
-  diaper: { l: "기저귀", amt: "소변 / 대변", ic: '<path d="M3 7h18v3a9 9 0 01-18 0z"/><path d="M8 7v3M16 7v3"/>' },
-  sleep: { l: "수면", amt: "얼마나 (예: 1시간 30분)", ic: '<path d="M20 14A8 8 0 019 4a8 8 0 1011 10z"/>' },
-  health: { l: "병원·약", amt: "내용 (예: 예방접종 BCG)", ic: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>' },
-  memo: { l: "메모", amt: "", ic: '<path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>' }
+  feed: { c: "#f2780c", l: "수유", lab: "양", amt: "양 ml (예: 120)", num: true, ic: '<path d="M9 2h6M10 2v3l-2 3v12a2 2 0 002 2h4a2 2 0 002-2V8l-2-3V2"/><path d="M8 13h8"/>' },
+  diaper: { c: "#1fa392", l: "기저귀", lab: "종류", amt: "소변 / 대변", ic: '<path d="M3 7h18v3a9 9 0 01-18 0z"/><path d="M8 7v3M16 7v3"/>' },
+  sleep: { c: "#7262e8", l: "수면", lab: "잔 시간", amt: "얼마나 (예: 1시간 30분)", ic: '<path d="M20 14A8 8 0 019 4a8 8 0 1011 10z"/>' },
+  health: { c: "#e5484d", l: "병원·약", lab: "내용", amt: "내용 (예: 예방접종 BCG)", ic: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>' },
+  memo: { c: "#7d8396", l: "메모", amt: "", ic: '<path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>' }
 };
 function babyAge() {
   const b = S.settings.babyBirth; if (!b) return "";
@@ -140,22 +143,25 @@ function renderBaby() {
   $("#babyName").textContent = S.settings.babyName || "우리 아기";
   $("#babyAge").textContent = babyAge();
   renderLastFeed();
-  $("#quick").innerHTML = Object.entries(LOGT).map(([k, v]) => `<button type="button" data-log="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${v.ic}</svg>${v.l}</button>`).join("");
+  $("#quick").innerHTML = Object.entries(LOGT).map(([k, v]) => `<button type="button" data-log="${k}" style="--c:${v.c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${v.ic}</svg>${v.l}</button>`).join("");
   const today = ymd(new Date());
   $("#logDayLabel").textContent = S.logDay === today ? "오늘 기록" : `${nice(S.logDay)} 기록`;
   $("#logNext").disabled = S.logDay >= today; $("#logPrev").disabled = S.logDay <= addDays(today, -6);
   const day = S.logs.filter(l => (l.at || "").slice(0, 10) === S.logDay);
   const cnt = {}; let ml = 0;
   day.forEach(l => { cnt[l.type] = (cnt[l.type] || 0) + 1; if (l.type === "feed") { const n = parseFloat(l.amount); if (!isNaN(n)) ml += n; } });
-  $("#logSum").innerHTML = Object.entries(LOGT).filter(([k]) => cnt[k]).map(([k, v]) => `<span>${v.l} ${cnt[k]}번${k === "feed" && ml ? ` (${ml}ml)` : ""}</span>`).join("") || "";
-  $("#logList").innerHTML = day.length ? day.map(l => `<li class="item" style="cursor:default"><span class="bar" style="background:var(--t-baby)"></span><span class="main"><span class="t">${esc(LOGT[l.type]?.l || "기록")}${l.amount ? " · " + esc(l.amount) : ""}</span><br><span class="m">${esc([l.note, l.byName].filter(Boolean).join(" · "))}</span></span><span class="when">${esc((l.at || "").slice(11, 16))}<br><button type="button" class="text-btn danger" data-dellog="${esc(l.id)}" style="min-height:36px;padding:0">삭제</button></span></li>`).join("") : `<li class="empty-line">이 날 기록이 없어요. 위 버튼으로 바로 남겨 보세요.</li>`;
+  $("#logSum").innerHTML = Object.entries(LOGT).filter(([k]) => cnt[k]).map(([k, v]) => `<span class="pill" style="--c:${v.c}">${v.l} ${cnt[k]}번${k === "feed" && ml ? ` (${ml}ml)` : ""}</span>`).join("") || "";
+  $("#logList").innerHTML = day.length ? day.map(l => `<li class="item" style="cursor:default"><span class="bar" style="background:${LOGT[l.type]?.c || "var(--t-baby)"}"></span><span class="main"><span class="t">${esc(LOGT[l.type]?.l || "기록")}${l.amount ? " · " + esc(l.amount) + (l.type === "feed" && /^\d+(\.\d+)?$/.test(l.amount) ? "ml" : "") : ""}</span><br><span class="m">${esc([l.note, l.byName].filter(Boolean).join(" · "))}</span></span><span class="when">${esc((l.at || "").slice(11, 16))}<br><button type="button" class="text-btn danger" data-dellog="${esc(l.id)}" style="min-height:36px;padding:0">삭제</button></span></li>`).join("") : `<li class="empty-line">이 날 기록이 없어요. 위 버튼으로 바로 남겨 보세요.</li>`;
 }
 let logType = "feed";
 function openLog(t) {
   logType = t; const v = LOGT[t];
   $("#logTitle").textContent = `${v.l} 기록`;
+  $("#logTitle").style.color = v.c;
   $("#logAt").value = nowLocal();
   $("#logAmtWrap").hidden = !v.amt; $("#logAmt").placeholder = v.amt; $("#logAmt").value = "";
+  $("#logAmt").inputMode = v.num ? "numeric" : "text";
+  $("#logAmtWrap").firstChild.textContent = v.lab || "양";
   $("#logNote").value = "";
   $("#logDlg").showModal();
 }
