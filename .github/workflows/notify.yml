@@ -31,7 +31,7 @@ jobs:
 
       - name: Install
         working-directory: .github/scripts
-        run: npm install --no-save --no-audit --no-fund firebase-admin@12 >/dev/null
+        run: npm install --no-save --no-audit --no-fund @google-cloud/firestore@7 google-auth-library@9 >/dev/null
 
       - name: Send due reminders
         run: node .github/scripts/notify.mjs
