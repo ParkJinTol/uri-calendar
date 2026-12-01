@@ -77,13 +77,25 @@ const meta = (await metaRef.get()).data() || {};
 // 지난 실행 이후만 확인. 서버가 오래 멈췄다가 돌아와도 3시간 이전 알림은 보내지 않아요.
 const from = Math.max(meta.lastRun || now - 10 * MIN, now - 180 * MIN);
 
-const events = (await db.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() }));
+// 달력방마다 일정을 확인하고, 그 방 멤버(이메일)의 폰에만 보내요
+const migrated = (await db.doc("meta/migrated").get()).exists;
+const groups = [];   // { events, members: Set|null }
+for (const room of (await db.collection("rooms").get()).docs) {
+  const members = new Set((room.get("members") || []).map(m => String(m).toLowerCase()));
+  const evs = (await room.ref.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  groups.push({ events: evs, members });
+}
+// 예전 구조를 아직 옮기기 전이면 예전 일정도 (예전처럼 모든 폰에) 보내요
+if (!migrated) groups.push({ events: (await db.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() })), members: null });
+
 const due = [];
-for (const e of events) {
+let checked = 0;
+for (const g of groups) for (const e of g.events) {
+  checked++;
   const rems = Array.isArray(e.reminders) ? e.reminders.filter(n => Number.isFinite(n) && n >= 0) : [];
   for (const r of rems) {
     for (const s of occurrencesBetween(e, from + r * MIN, now + r * MIN)) {
-      due.push({ title: e.title || "일정", body: whenText(s, !e.time), tag: `${e.id}-${s}-${r}` });
+      due.push({ title: e.title || "일정", body: whenText(s, !e.time), tag: `${e.id}-${s}-${r}`, members: g.members });
     }
   }
 }
@@ -91,10 +103,13 @@ for (const e of events) {
 let sent = 0, removed = 0;
 if (due.length) {
   const devices = (await db.collection("devices").get()).docs;
+  const gone = new Set();
   for (const n of due) {
     for (const dev of devices) {
       const token = dev.get("token");
-      if (!token) continue;
+      if (!token || gone.has(dev.id)) continue;
+      const email = String(dev.get("email") || "").toLowerCase();
+      if (n.members && !n.members.has(email)) continue;      // 그 달력방 멤버가 아닌 폰에는 보내지 않아요
       try {
         await sendPush({
           token,
@@ -107,11 +122,11 @@ if (due.length) {
       } catch (err) {
         const code = String(err?.code || "");
         if (code === "UNREGISTERED" || code === "INVALID_ARGUMENT" || err?.status === 404) {
-          await dev.ref.delete(); removed++;                 // 앱을 지웠거나 알림을 끈 기기
+          await dev.ref.delete(); removed++; gone.add(dev.id);   // 앱을 지웠거나 알림을 끈 기기
         } else console.log("send failed:", code);
       }
     }
   }
 }
 await metaRef.set({ lastRun: now }, { merge: true });
-console.log(`checked ${events.length} events, due ${due.length}, sent ${sent}, removed devices ${removed}`);
+console.log(`checked ${checked} events in ${groups.length} groups, due ${due.length}, sent ${sent}, removed devices ${removed}`);

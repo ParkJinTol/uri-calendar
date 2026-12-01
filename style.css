@@ -153,3 +153,21 @@ dialog::backdrop{background:rgba(10,14,40,.45)}
 .hint{color:var(--muted);font-size:13px;margin:6px 0 0}
 .tags.rem label{color:var(--accent-ink)}
 dialog{max-height:calc(100dvh - 24px);overflow:auto}
+
+/* 달력방 */
+.room-sel{font:inherit;font-size:15px;color:inherit;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:6px 8px;max-width:45vw}
+.room-sel option{color:#222}
+.setup-card{display:flex;flex-direction:column;gap:12px;text-align:left}
+.setup-card h1,.setup-card>p:first-of-type{text-align:center}
+.setup-l{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.setup-l input{font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card,#fff);color:var(--ink)}
+.setup-note{font-size:13px;opacity:.8;margin:0}
+.row-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row-inline input{flex:1;min-width:0}
+.members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.members li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.members .who{flex:1;min-width:0}
+.members .who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.members .who small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.members .rm{border:0;background:none;color:var(--muted);font-size:20px;width:36px;height:36px;border-radius:10px;cursor:pointer}
+.text-btn.danger{color:#d64545}

@@ -11,7 +11,7 @@ const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const nice = s => { const d = parse(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`; };
 const nowLocal = () => { const d = new Date(); return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
-const S = { store: null, events: [], settings: {}, logs: [], sel: ymd(new Date()), vy: 0, vm: 0, logDay: ymd(new Date()), started: false, unsubs: [] };
+const S = { store: null, events: [], settings: {}, logs: [], sel: ymd(new Date()), vy: 0, vm: 0, logDay: ymd(new Date()), started: false, unsubs: [], rooms: [], room: null, roomUnsub: null, setupMode: "create" };
 { const t = new Date(); S.vy = t.getFullYear(); S.vm = t.getMonth(); }
 
 const TAGS = () => [
@@ -375,7 +375,7 @@ function renderNoti() {
   let saved = false; try { saved = localStorage.getItem("uri-push") === "1"; } catch {}
   if (p === "denied") { st.textContent = "알림이 차단돼 있어요. 폰 설정 > 애플리케이션 > 우리 달력(또는 Chrome) > 알림에서 허용해 주세요."; on.hidden = true; test.hidden = true; return; }
   if (p === "granted" && saved) { st.textContent = "이 폰에서 알림을 받고 있어요. 일정을 만들 때 알림 시점을 골라 주세요. 알림은 정한 시각보다 5~15분쯤 늦게 올 수 있어요."; on.textContent = "알림 다시 연결하기"; on.hidden = false; test.hidden = false; return; }
-  st.textContent = "켜 두면 두 분 폰 모두에 일정 알림이 와요. 각자 폰에서 한 번씩 켜 주세요.";
+  st.textContent = "켜 두면 이 달력방 사람들의 폰에 일정 알림이 와요. 각자 폰에서 한 번씩 켜 주세요.";
   on.textContent = "이 폰에서 알림 받기"; on.hidden = false; test.hidden = true;
 }
 async function enableNoti() {
@@ -406,26 +406,129 @@ function go(tab) {
   if (tab === "baby") requestAnimationFrame(drawChart);
 }
 
+
+/* ---------- 달력방 ---------- */
+const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const splitEmails = s => String(s || "").split(/[,\s;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+function savedRoom() { try { return localStorage.getItem("uri-room") || ""; } catch { return ""; } }
+function pickRoom(id) {
+  if (!id || S.store.roomId?.() === id && S.started) return;
+  try { localStorage.setItem("uri-room", id); } catch {}
+  stopData(); S.store.useRoom(id); startData(); renderRoomSel();
+}
+function renderRoomSel() {
+  const sel = $("#roomSel");
+  sel.hidden = S.rooms.length < 2;
+  sel.innerHTML = S.rooms.map(r => `<option value="${esc(r.id)}" ${r.id === S.store.roomId?.() ? "selected" : ""}>${esc(r.name || "달력방")}</option>`).join("");
+  const cur = S.rooms.find(r => r.id === S.store.roomId?.());
+  $("#title").textContent = cur?.name || "우리 달력";
+  document.title = cur?.name ? `${cur.name} · 우리 달력` : "우리 달력";
+}
+function renderRoomBox() {
+  const r = S.room; if (!r) return;
+  if (document.activeElement !== $("#roomName")) $("#roomName").value = r.name || "";
+  const me = S.store.myEmail?.() || "";
+  const names = r.names || {};
+  $("#memberList").innerHTML = (r.members || []).map(m => {
+    const joined = !!names[m];
+    return `<li><span class="who"><b>${esc(names[m] || m)}${m === me ? " (나)" : ""}</b><small>${esc(m)}${joined ? "" : " · 아직 로그인 전"}</small></span>${m === me ? "" : `<button type="button" class="rm" data-rm="${esc(m)}" aria-label="${esc(m)} 내보내기">×</button>`}</li>`;
+  }).join("");
+}
+function showSetup(mode) {
+  S.setupMode = mode;
+  const u = S.store.user();
+  $("#app").hidden = true; $("#login").hidden = true; $("#setup").hidden = false;
+  $("#setupErr").textContent = "";
+  if (mode === "migrate") {
+    $("#setupTitle").textContent = "우리 달력이 새로워졌어요";
+    $("#setupText").textContent = "이제 달력방에 초대한 사람만 일정을 볼 수 있어요. 지금까지의 일정과 육아 기록은 새 달력방으로 그대로 옮겨져요. 같이 쓰던 분의 이메일을 넣어 주세요.";
+    $("#setupName").value = "우리 집"; $("#setupGo").textContent = "옮기고 시작하기";
+  } else {
+    $("#setupTitle").textContent = "달력방 만들기";
+    $("#setupText").textContent = `${u?.name || ""}님, 아직 들어간 달력방이 없어요. 새로 만들거나, 초대받은 경우엔 초대한 분에게 이메일(${u?.email || ""})을 알려 주세요.`;
+    $("#setupName").value = $("#setupName").value || "우리 달력"; $("#setupGo").textContent = "달력방 만들기";
+  }
+}
+async function submitSetup(ev) {
+  ev.preventDefault();
+  const name = $("#setupName").value.trim() || "우리 달력";
+  const emails = splitEmails($("#setupEmails").value);
+  const bad = emails.find(e => !emailOk(e));
+  if (bad) { $("#setupErr").textContent = `이메일을 다시 확인해 주세요: ${bad}`; return; }
+  $("#setupGo").disabled = true; $("#setupErr").textContent = S.setupMode === "migrate" ? "옮기는 중이에요… 잠시만요." : "";
+  try {
+    const rid = S.setupMode === "migrate" ? await S.store.migrateLegacy(name, emails[0] || "") : await S.store.createRoom(name, emails);
+    if (S.setupMode === "migrate" && emails.length > 1) { S.store.useRoom(rid); for (const e of emails.slice(1)) await S.store.invite(e); }
+    try { localStorage.setItem("uri-room", rid); } catch {}
+    $("#setupEmails").value = "";
+    $("#setup").hidden = true; $("#app").hidden = false;
+  } catch (e) { console.error(e); $("#setupErr").textContent = "만들지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."; }
+  finally { $("#setupGo").disabled = false; }
+}
+async function onRoomsChanged(list) {
+  S.rooms = list.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  if (!list.length) {
+    stopData();
+    const leg = await S.store.legacyInfo();
+    showSetup(leg?.has && !leg.migrated ? "migrate" : "create");
+    return;
+  }
+  $("#setup").hidden = true; $("#app").hidden = false;
+  const cur = S.store.roomId?.();
+  const want = list.find(r => r.id === cur) ? cur : (list.find(r => r.id === savedRoom())?.id || list[0].id);
+  if (want !== cur || !S.started) pickRoom(want); else renderRoomSel();
+}
+function bindRooms() {
+  $("#setupForm").addEventListener("submit", submitSetup);
+  $("#roomSel").addEventListener("change", e => pickRoom(e.target.value));
+  $("#inviteForm").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const emails = splitEmails($("#inviteEmail").value);
+    if (!emails.length || emails.some(e => !emailOk(e))) { $("#roomOk").textContent = "이메일을 정확히 적어 주세요."; return; }
+    try { for (const e of emails) await S.store.invite(e); $("#inviteEmail").value = ""; $("#roomOk").textContent = `초대했어요. ${emails.join(", ")} 계정으로 로그인하면 이 달력방이 보여요.`; }
+    catch (e) { console.error(e); $("#roomOk").textContent = "초대하지 못했어요. 다시 시도해 주세요."; }
+  });
+  $("#memberList").addEventListener("click", async e => {
+    const b = e.target.closest("[data-rm]"); if (!b) return;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "확인"; b.style.fontSize = "13px"; b.style.width = "auto"; return; }
+    try { await S.store.removeMember(b.dataset.rm); $("#roomOk").textContent = "내보냈어요. 이제 그 이메일로는 이 달력방을 볼 수 없어요."; }
+    catch { $("#roomOk").textContent = "내보내지 못했어요."; }
+  });
+  $("#roomRename").addEventListener("click", async () => {
+    const n = $("#roomName").value.trim(); if (!n) return;
+    try { await S.store.renameRoom(n); $("#roomOk").textContent = "이름을 바꿨어요."; } catch { $("#roomOk").textContent = "바꾸지 못했어요."; }
+  });
+  $("#newRoom").addEventListener("click", () => { $("#setupName").value = ""; $("#setupEmails").value = ""; showSetup("create"); $("#setupText").textContent = "새 달력방을 만들어요. 함께 볼 사람의 이메일을 넣어 주세요. 지금 달력방은 그대로 있어요."; });
+  $("#leaveRoom").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 나갈까요? 한 번 더 누르면 나가요"; return; }
+    try { await S.store.removeMember(S.store.myEmail()); try { localStorage.removeItem("uri-room"); } catch {} }
+    catch { $("#roomOk").textContent = "나가지 못했어요."; }
+    b.dataset.armed = ""; b.textContent = "이 달력방에서 나가기";
+  });
+}
+
 /* ---------- 시작 ---------- */
 function onDataError(e) {
   console.error(e);
-  if (e?.code === "permission-denied") {
-    $("#loginErr").textContent = "이 구글 계정은 우리 달력에 등록되지 않았어요. 등록된 계정으로 다시 로그인해 주세요.";
-    S.store.signOut();
-  } else notice("서버와 연결이 끊겼어요. 잠시 뒤 다시 열어 주세요.");
+  if (e?.code === "permission-denied") notice("이 달력방을 볼 권한이 없어요. 초대받은 이메일로 로그인했는지 확인해 주세요.");
+  else notice("서버와 연결이 끊겼어요. 잠시 뒤 다시 열어 주세요.");
 }
 function startData() {
   if (S.started) return; S.started = true;
+  S.events = []; S.logs = []; S.settings = {}; CH.remote = {};
+  S.unsubs.push(S.store.onRoom(r => { S.room = r; renderRoomBox(); renderRoomSel(); }, onDataError));
   let loaded = false;
   const timer = setTimeout(() => { if (!loaded && S.store.mode === "firebase") notice("서버에 연결하는 중이에요. 인터넷 연결을 확인해 주세요."); }, 10000);
   S.unsubs.push(S.store.onEvents(list => { loaded = true; clearTimeout(timer); if (S.store.mode === "firebase") notice(""); S.events = list; renderCal(); }, onDataError));
   S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderCal(); renderBaby(); }, onDataError));
   S.unsubs.push(S.store.onLogs(`${addDays(ymd(new Date()), -30)}T00:00`, list => { S.logs = list; renderBaby(); }, onDataError));
-  if (S.store.mode === "demo") notice("미리보기 모드예요. 지금은 이 기기에만 저장되고, Firebase를 연결하면 둘이 함께 써요.");
+  if (S.store.mode === "demo") notice("미리보기 모드예요. 지금은 이 기기에만 저장되고, Firebase를 연결하면 초대한 사람과 함께 써요.");
 }
 function stopData() { S.unsubs.forEach(u => { try { u(); } catch {} }); S.unsubs = []; S.started = false; }
 
 function bind() {
+  bindRooms();
   $("#signin").addEventListener("click", async () => {
     $("#loginErr").textContent = "";
     try { await S.store.signIn(); } catch (e) { $("#loginErr").textContent = "로그인하지 못했어요. 다시 눌러 주세요."; console.error(e); }
@@ -484,11 +587,13 @@ async function main() {
   S.store.onAuth(u => {
     $("#boot").hidden = true;
     if (u) {
-      $("#login").hidden = true; $("#app").hidden = false;
+      $("#login").hidden = true; $("#app").hidden = false;   // 달력방 목록이 오면 필요할 때 설정 화면으로 바뀌어요
       $("#acctLine").textContent = S.store.mode === "demo" ? "미리보기 모드 (로그인 없음)" : `${u.name} (${u.email})로 로그인됨`;
-      startData(); renderNoti();
+      if (S.roomsUnsub) S.roomsUnsub();
+      S.roomsUnsub = S.store.onRooms(onRoomsChanged, onDataError);
+      renderNoti();
       if (S.store.mode === "firebase" && "Notification" in window && Notification.permission === "granted") { try { if (localStorage.getItem("uri-push") === "1") S.store.enablePush().catch(() => {}); } catch {} }
-    } else { stopData(); $("#app").hidden = true; $("#login").hidden = false; }
+    } else { if (S.roomsUnsub) { S.roomsUnsub(); S.roomsUnsub = null; } stopData(); S.rooms = []; $("#app").hidden = true; $("#setup").hidden = true; $("#login").hidden = false; }
   });
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     navigator.serviceWorker.register("sw.js").catch(() => {});

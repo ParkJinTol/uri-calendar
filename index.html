@@ -22,15 +22,28 @@
   <div class="login-card">
     <svg viewBox="0 0 120 120" class="login-mark" aria-hidden="true"><rect x="10" y="22" width="100" height="88" rx="18" fill="#fff"/><rect x="10" y="22" width="100" height="28" rx="18" fill="#ff5c8a"/><rect x="10" y="38" width="100" height="12" fill="#ff5c8a"/><rect x="32" y="10" width="10" height="24" rx="5" fill="#fff"/><rect x="78" y="10" width="10" height="24" rx="5" fill="#fff"/><path d="M60 96c-14-10-24-17-24-27 0-6 5-11 11-11 5 0 8 3 13 8 5-5 8-8 13-8 6 0 11 5 11 11 0 10-10 17-24 27z" fill="#2445c8"/></svg>
     <h1>우리 달력</h1>
-    <p>둘만 쓰는 공유 달력이에요. 허락된 두 구글 계정만 들어올 수 있어요.</p>
+    <p>초대한 사람끼리만 보는 공유 달력이에요. 달력방에 초대된 구글 계정만 일정을 볼 수 있어요.</p>
     <button id="signin" class="btn big" type="button">구글 계정으로 시작하기</button>
     <p class="err" id="loginErr" role="alert"></p>
   </div>
 </section>
 
+<section id="setup" class="login" hidden>
+  <form class="login-card setup-card" id="setupForm">
+    <h1 id="setupTitle">달력방 만들기</h1>
+    <p id="setupText">같이 볼 사람의 이메일을 넣으면, 그 사람만 이 달력을 볼 수 있어요.</p>
+    <label class="setup-l">달력방 이름<input id="setupName" maxlength="20" placeholder="우리 집"></label>
+    <label class="setup-l">함께 볼 사람 이메일 (여러 명은 쉼표로)<input id="setupEmails" type="text" inputmode="email" autocomplete="off" placeholder="partner@gmail.com"></label>
+    <button class="btn big" type="submit" id="setupGo">시작하기</button>
+    <p class="err" id="setupErr" role="alert"></p>
+    <p class="setup-note">초대받은 사람은 그 이메일의 구글 계정으로 로그인하면 바로 함께 보게 돼요. 이메일은 나중에 설정에서 더하거나 뺄 수 있어요.</p>
+  </form>
+</section>
+
 <div id="app" hidden>
   <header class="top">
     <h1 id="title">우리 달력</h1>
+    <select id="roomSel" class="room-sel" aria-label="달력방 고르기" hidden></select>
     <span id="dday" class="chip" hidden></span>
   </header>
   <div id="notice" class="notice" role="status" hidden></div>
@@ -90,7 +103,22 @@
     </section>
 
     <section id="tab-set" class="tab" hidden>
-      <form id="setForm" class="form">
+      <div class="form" id="roomBox">
+        <h2>달력방</h2>
+        <label>달력방 이름<span class="row-inline"><input id="roomName" maxlength="20"><button class="text-btn" type="button" id="roomRename">바꾸기</button></span></label>
+        <p class="m" style="margin:0;color:var(--muted)">아래 이메일로 로그인한 사람만 이 달력방의 일정과 육아 기록을 볼 수 있어요.</p>
+        <ul class="members" id="memberList"></ul>
+        <form id="inviteForm" class="row-inline">
+          <input id="inviteEmail" type="email" inputmode="email" autocomplete="off" placeholder="초대할 이메일" aria-label="초대할 이메일">
+          <button class="btn" type="submit">초대</button>
+        </form>
+        <p class="ok" id="roomOk" role="status"></p>
+        <div class="row-inline">
+          <button class="text-btn" type="button" id="newRoom">새 달력방 만들기</button>
+          <button class="text-btn danger" type="button" id="leaveRoom">이 달력방에서 나가기</button>
+        </div>
+      </div>
+      <form id="setForm" class="form" style="margin-top:28px">
         <h2>우리 정보</h2>
         <div class="row2">
           <label>호칭 1 (파란색)<input id="labA" maxlength="8" placeholder="남편"></label>

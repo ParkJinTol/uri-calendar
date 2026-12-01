@@ -19,6 +19,13 @@ export async function createStore() {
     async signOut() { signed = false; authCbs.forEach(f => f(null)); },
     user: () => (signed ? me : null),
 
+    onRooms(cb) { cb([{ id: "demo", name: "미리보기 달력", members: [], names: {} }]); return () => {}; },
+    async createRoom() { return "demo"; },
+    useRoom() {}, roomId: () => "demo",
+    onRoom(cb) { cb({ id: "demo", name: "미리보기 달력", members: [], names: {} }); return () => {}; },
+    async invite() {}, async removeMember() {}, async renameRoom() {}, myEmail: () => "",
+    async legacyInfo() { return null; }, async migrateLegacy() { return "demo"; },
+
     onEvents(cb) { const f = () => cb(state.events.slice()); subs.events.add(f); f(); return () => subs.events.delete(f); },
     async addEvent(e) { state.events.push({ id: id(), ...e, ...stamp() }); emit("events"); },
     async updateEvent(i, e) { state.events = state.events.map(x => x.id === i ? { ...x, ...e, ...stamp() } : x); emit("events"); },
