@@ -40,6 +40,16 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
 
+    // 아기랑 지도 오늘 방문자 수: 누구나 읽고, 하루 문서의 n을 1씩만 올릴 수 있어요
+    match /visits/{id} {
+      allow read: if id.matches('^babymap-[0-9]{8}$');
+      allow create: if id.matches('^babymap-[0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1;
+      allow update: if id.matches('^babymap-[0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1;
+      allow delete: if false;
+    }
+
     // 예전 데이터 (처음 쓰던 두 계정만)
     match /events/{id} { allow read, write: if isUs(); }
     match /babylogs/{id} { allow read, write: if isUs(); }
