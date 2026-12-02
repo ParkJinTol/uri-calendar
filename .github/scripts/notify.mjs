@@ -96,7 +96,13 @@ function dateText(e) {
   const [y, m, d] = e.date.split("-").map(Number);
   const w = WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   const rep = { weekly: " · 매주", monthly: " · 매월", yearly: " · 매년" }[e.repeat] || "";
-  return `${m}월 ${d}일(${w}) ${e.time || "종일"}${rep}`;
+  let range = "";
+  if (e.endDate && e.endDate > e.date) {   // 여러 날 일정
+    const [, m2, d2] = e.endDate.split("-").map(Number);
+    const w2 = WEEK[new Date(Date.UTC(...e.endDate.split("-").map((v, i) => i === 1 ? v - 1 : +v))).getUTCDay()];
+    range = ` ~ ${m2}월 ${d2}일(${w2})`;
+  }
+  return `${m}월 ${d}일(${w})${range} ${e.time || (range ? "" : "종일")}`.trim() + rep;
 }
 for (const g of groups) for (const e of g.events) {
   checked++;

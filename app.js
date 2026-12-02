@@ -23,7 +23,8 @@ const TAGS = () => [
 const tagOf = k => TAGS().find(t => t.k === k) || TAGS()[0];
 const REPEAT = { none: "", weekly: "매주", monthly: "매달", yearly: "매년" };
 
-function occursOn(e, day) {
+// 그 날에 시작하는 회차가 있는지 (반복 규칙)
+function startsOn(e, day) {
   if (!e.date || day < e.date) return false;
   if (e.date === day) return true;
   const a = parse(e.date), b = parse(day);
@@ -35,6 +36,16 @@ function occursOn(e, day) {
   if (e.repeat === "yearly") return a.getMonth() === b.getMonth() && target === b.getDate();
   return false;
 }
+// 여러 날 일정: 시작일~끝나는 날 사이의 날 수 (하루짜리는 0)
+const spanDays = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+const spanOf = e => (e.endDate && e.endDate > e.date) ? Math.min(spanDays(e.date, e.endDate), 366) : 0;
+// 그 날이 어떤 회차에 들어가는지: null 또는 { first: 회차 첫날인지, last: 마지막 날인지 }
+function spanInfo(e, day) {
+  const n = spanOf(e);
+  for (let k = 0; k <= n; k++) if (startsOn(e, addDays(day, -k))) return { first: k === 0, last: k === n };
+  return null;
+}
+const occursOn = (e, day) => !!spanInfo(e, day);
 const eventsOn = day => S.events.filter(e => occursOn(e, day)).sort((x, y) => (x.time || "").localeCompare(y.time || ""));
 
 function notice(msg) { const n = $("#notice"); n.textContent = msg || ""; n.hidden = !msg; }
@@ -46,13 +57,35 @@ function renderCal() {
   const start = new Date(first); start.setDate(1 - first.getDay());
   const today = ymd(new Date());
   let h = DOW.map((d, i) => `<div class="dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" role="columnheader">${d}</div>`).join("");
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(start); d.setDate(start.getDate() + i);
-    const k = ymd(d);
-    const evs = eventsOn(k);
-    const dots = [...new Set(evs.map(e => e.tag))].slice(0, 4).map(t => `<span class="dot" style="background:${tagOf(t).c}"></span>`).join("");
-    const cls = ["cell", d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
-    h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span><span class="dots">${dots}</span></button>`;
+  const LANES = 3;   // 한 칸에 보여 줄 선(여러 날 일정)의 최대 줄 수
+  for (let w = 0; w < 6; w++) {
+    const days = [];
+    for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); days.push({ d, k: ymd(d) }); }
+    // 이번 주에 걸친 여러 날 일정을 같은 줄(lane)에 이어서 그려요
+    const multi = new Map();
+    days.forEach(({ k }, i) => { for (const e of eventsOn(k)) if (spanOf(e)) { const m = multi.get(e.id) || { e, from: i, to: i }; m.to = i; multi.set(e.id, m); } });
+    const lanes = [], laneOf = new Map();
+    [...multi.values()].sort((x, y) => x.from - y.from || (y.to - y.from) - (x.to - x.from)).forEach(m => {
+      let l = lanes.findIndex(end => end < m.from);
+      if (l < 0) { if (lanes.length >= LANES) return; l = lanes.length; lanes.push(-1); }
+      lanes[l] = m.to; laneOf.set(m.e.id, l);
+    });
+    for (const { d, k } of days) {
+      const evs = eventsOn(k);
+      const segs = Array(lanes.length).fill('<span class="seg seg-gap"></span>');
+      const single = [];
+      for (const e of evs) {
+        const l = spanOf(e) ? laneOf.get(e.id) : undefined;
+        if (l === undefined) { single.push(e); continue; }
+        const info = spanInfo(e, k);
+        const cl = ["seg", info.first && "first", info.last && "last", d.getDay() === 0 && "wk-start", d.getDay() === 6 && "wk-end"].filter(Boolean).join(" ");
+        const label = info.first || d.getDay() === 0 ? `<span class="seg-t">${esc(e.title)}</span>` : "";
+        segs[l] = `<span class="${cl}" style="background:${tagOf(e.tag).c}">${label}</span>`;
+      }
+      const dots = [...new Set(single.map(e => e.tag))].slice(0, 4).map(t => `<span class="dot" style="background:${tagOf(t).c}"></span>`).join("");
+      const cls = ["cell", d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
+      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}</span></button>`;
+    }
   }
   $("#grid").innerHTML = h;
   $("#legend").innerHTML = TAGS().map(t => `<span><span class="dot" style="background:${t.c}"></span>${esc(t.l)}</span>`).join("");
@@ -69,9 +102,11 @@ function renderCal() {
 }
 function evItem(e, day) {
   const t = tagOf(e.tag);
-  const when = day ? (day === ymd(new Date()) ? "오늘" : `${nice(day)}`) : (e.time || "종일");
+  const span = spanOf(e);
+  const range = span ? `${nice(e.date).replace(/ \(.\)$/, "")}~${nice(e.endDate).replace(/ \(.\)$/, "")}${e.repeat && e.repeat !== "none" ? " 기준" : ""}` : "";
+  const when = day ? (day === ymd(new Date()) ? "오늘" : `${nice(day)}`) : (e.time || (span ? `${span + 1}일` : "종일"));
   const rem = Array.isArray(e.reminders) && e.reminders.length ? `알림 ${e.reminders.map(remLabel).join(", ")}` : "";
-  const extra = [day && e.time, REPEAT[e.repeat], t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
+  const extra = [range, day && e.time, REPEAT[e.repeat], t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
   return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
 }
 
@@ -98,6 +133,7 @@ function openEv(e) {
   $("#evTitle").textContent = e ? "일정 고치기" : "일정 추가";
   $("#evName").value = e?.title || "";
   $("#evDate").value = e?.date || S.sel;
+  $("#evEnd").value = e?.endDate || "";
   $("#evTime").value = e?.time || "";
   $("#evRepeat").value = e?.repeat || "none";
   $("#evMemo").value = e?.memo || "";
@@ -113,13 +149,15 @@ function openEv(e) {
 async function saveEv(ev) {
   ev.preventDefault();
   const data = {
-    title: $("#evName").value.trim(), date: $("#evDate").value, time: $("#evTime").value,
+    title: $("#evName").value.trim(), date: $("#evDate").value, endDate: $("#evEnd").value, time: $("#evTime").value,
     repeat: $("#evRepeat").value, memo: $("#evMemo").value.trim(),
     tag: (document.querySelector("#evTags input:checked") || {}).value || "together",
     reminders: [...remSel].sort((a, b) => a - b)
   };
   if (!data.title) { $("#evErr").textContent = "무엇을 하는지 적어 주세요."; return; }
   if (!data.date) { $("#evErr").textContent = "날짜를 골라 주세요."; return; }
+  if (data.endDate && data.endDate < data.date) { $("#evErr").textContent = "끝나는 날은 시작하는 날과 같거나 뒤여야 해요."; return; }
+  if (!data.endDate || data.endDate === data.date) data.endDate = "";   // 하루짜리 일정
   $("#evSave").disabled = true;
   try {
     editing ? await S.store.updateEvent(editing.id, data) : await S.store.addEvent(data);
