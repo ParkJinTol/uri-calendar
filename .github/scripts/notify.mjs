@@ -143,6 +143,18 @@ for (const room of roomsSnap.docs) {
   roomsCache[room.id] = map;
   groups.push({ roomId: room.id, events: Object.values(map), members, names: room.get("names") || {}, nicks: room.get("nicks") || {} });
   cycleAlerts(room.id, room.get("settings"), members);
+  // 관계 기록 피드백: 파트너를 정한 달력방만, 지난 실행 이후 새로 온 피드백만 읽어요 (내용은 알림에 넣지 않아요)
+  const rs = room.get("settings") || {};
+  if (rs.cycleOn && rs.cyPartner) {
+    const fq = await room.ref.collection("intimacy").where("fbAt", ">", Timestamp.fromMillis(from)).get(); reads += Math.max(1, fq.size);
+    for (const d of fq.docs) {
+      const by = String(d.get("fbBy") || "").toLowerCase(), at = ms(d.get("fbAt"));
+      if (!by || at > now) continue;
+      const to = new Set((d.get("who") || []).map(x => String(x).toLowerCase()).filter(x => x !== by));
+      const nick = (room.get("nicks") || {})[by] || (room.get("names") || {})[by] || "상대방";
+      cyDue.push({ title: "💌 피드백이 도착했어요", body: `${nick}님이 마음을 남겼어요. 우리 달력 주기 탭에서 확인해 보세요.`, tag: `fb-${d.id}-${at}`, members: to });
+    }
+  }
 }
 for (const k of Object.keys(roomsCache)) if (!roomsSnap.docs.some(r => r.id === k)) delete roomsCache[k];   // 없어진 달력방
 // 예전 구조를 아직 옮기기 전이면 예전 일정도 (예전처럼 모든 폰에) 보내요

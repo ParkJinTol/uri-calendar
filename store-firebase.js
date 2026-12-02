@@ -3,6 +3,7 @@
 // rooms/{방}/events     : 일정
 // rooms/{방}/babylogs   : 육아 기록
 // rooms/{방}/cycles     : 주기 기록 { start, end } (생리 시작·끝난 날)
+// rooms/{방}/intimacy   : 관계 기록 { date, time, prot[], note, who[두 사람 이메일], feedback{이메일: {...}} } — who에 든 두 사람만 볼 수 있어요
 // 예전 구조(events, babylogs, meta/settings)는 처음 한 번 '우리 집' 방으로 옮겨요.
 const V = "10.12.2";
 const base = `https://www.gstatic.com/firebasejs/${V}`;
@@ -28,7 +29,7 @@ export async function createStore(config) {
   });
   A.getRedirectResult(auth).catch(() => {});
 
-  let roomId = null, roomDoc = null, evCol = null, logCol = null, cyCol = null;
+  let roomId = null, roomDoc = null, evCol = null, logCol = null, cyCol = null, inCol = null;
   const myEmail = () => (current?.email || "").trim().toLowerCase();
   const cleanEmail = e => String(e || "").trim().toLowerCase();
   const stamp = () => ({ byUid: current?.uid || "", byName: current?.name || "", byEmail: myEmail(), updatedAt: F.serverTimestamp() });
@@ -62,7 +63,7 @@ export async function createStore(config) {
     },
     useRoom(id) {
       roomId = id; roomDoc = F.doc(roomsCol, id);
-      evCol = F.collection(roomDoc, "events"); logCol = F.collection(roomDoc, "babylogs"); cyCol = F.collection(roomDoc, "cycles");
+      evCol = F.collection(roomDoc, "events"); logCol = F.collection(roomDoc, "babylogs"); cyCol = F.collection(roomDoc, "cycles"); inCol = F.collection(roomDoc, "intimacy");
       // 다른 멤버에게 내 이름이 보이도록 기록 (이메일에 점이 있어 FieldPath 사용)
       F.updateDoc(roomDoc, new F.FieldPath("names", myEmail()), current?.name || myEmail()).catch(() => {});
     },
@@ -138,6 +139,17 @@ export async function createStore(config) {
     addCycle: c => F.addDoc(cyCol, { ...c, ...stamp() }),
     updateCycle: (id, c) => F.updateDoc(F.doc(cyCol, id), { ...c, ...stamp() }),
     deleteCycle: id => F.deleteDoc(F.doc(cyCol, id)),
+    /* ----- 관계 기록 (두 사람만) ----- */
+    onIntimacy(cb, err) {
+      if (!myEmail()) { cb([]); return () => {}; }
+      return F.onSnapshot(F.query(inCol, F.where("who", "array-contains", myEmail())), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err);
+    },
+    addIntimacy: r => F.addDoc(inCol, { ...r, ...stamp(), createdAt: F.serverTimestamp() }),
+    updateIntimacy: (id, r) => F.updateDoc(F.doc(inCol, id), { ...r, ...stamp() }),
+    deleteIntimacy: id => F.deleteDoc(F.doc(inCol, id)),
+    // 피드백: 내 이메일 칸에 저장하고, 알림 서버가 상대방 폰으로 "피드백이 도착했어요"를 보내요
+    sendFeedback: (id, fb) => F.updateDoc(F.doc(inCol, id), new F.FieldPath("feedback", myEmail()), { ...fb, at: F.serverTimestamp() },
+      "fbAt", F.serverTimestamp(), "fbBy", myEmail(), "updatedAt", F.serverTimestamp()),
     addLog: l => F.addDoc(logCol, { ...l, ...stamp() }),
     deleteLog: id => F.deleteDoc(F.doc(logCol, id))
   };

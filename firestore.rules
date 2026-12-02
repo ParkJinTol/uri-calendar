@@ -29,7 +29,15 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
 
       match /{sub}/{doc} {
-        allow read, write: if isMember(rid);
+        allow read, write: if sub != 'intimacy' && isMember(rid);
+      }
+      // 관계 기록: 기록에 적힌 두 사람(who)만 읽고 쓸 수 있어요 (달력방의 다른 멤버는 못 봐요)
+      match /intimacy/{doc} {
+        allow read, delete: if isMember(rid) && myEmail() in resource.data.who;
+        allow create: if isMember(rid) && request.resource.data.who is list
+          && request.resource.data.who.size() == 2 && myEmail() in request.resource.data.who;
+        allow update: if isMember(rid) && myEmail() in resource.data.who
+          && request.resource.data.who == resource.data.who;
       }
     }
 

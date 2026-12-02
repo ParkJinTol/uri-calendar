@@ -92,6 +92,12 @@
         <div class="cy-legend"><span><i class="k p"></i>생리</span><span><i class="k pp"></i>생리 예정</span><span><i class="k f"></i>가임기</span><span><i class="k o"></i>배란 예정</span></div>
         <h3 class="sub">지난 기록</h3>
         <ul class="list" id="cyList"></ul>
+        <div id="inBox" hidden>
+          <div class="day-head"><h3>관계 기록</h3><button class="btn" id="inAdd" type="button">기록하기</button></div>
+          <p class="hint" id="inWho" style="margin:-4px 0 8px"></p>
+          <ul class="list" id="inList"></ul>
+        </div>
+        <p class="hint" id="inSetup" hidden>관계 기록을 쓰려면 아래 주기 설정에서 파트너를 골라 주세요.</p>
         <form id="cySet" class="form" style="margin-top:24px">
           <h2>주기 설정</h2>
           <p class="m" id="cyAuto" style="margin:0;color:var(--muted)"></p>
@@ -103,6 +109,7 @@
           <label class="allday"><input id="cyOvul" type="checkbox"> 가임기 시작·배란 예정일 알림</label>
           <label>알림 받을 사람<select id="cyTo"><option value="all">달력방 모두</option><option value="owner">주기 주인만</option></select></label>
           <label>누구의 주기인가요<select id="cyOwner2"></select></label>
+          <label>파트너 (관계 기록을 함께 볼 사람)<select id="cyPartner"></select></label>
           <button class="btn big" type="submit">저장하기</button>
           <p class="ok" id="cySetOk" role="status"></p>
           <p class="hint">알림은 그날 오전 9시쯤 와요. 폰에서 알림을 켜 두어야 받을 수 있어요(설정 탭). 예측은 지난 기록으로 계산한 참고용이라, 피임이나 임신 계획은 꼭 의료진과 상담해 주세요.</p>
@@ -274,6 +281,40 @@
       <button class="text-btn" type="button" id="cyCancel">취소</button>
       <button class="btn" type="submit">저장</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="inDlg">
+  <form id="inForm" method="dialog" class="form">
+    <h2 id="inTitle">관계 기록</h2>
+    <div class="row2">
+      <label>날짜<input id="inDate" type="date" required></label>
+      <label>시간 (선택)<input id="inTime" type="time"></label>
+    </div>
+    <fieldset><legend>피임 (여러 개 고를 수 있어요)</legend><div class="tags in-tags" id="inProt"></div></fieldset>
+    <label>메모 (선택)<textarea id="inNote" maxlength="200" placeholder="두 사람만 볼 수 있어요"></textarea></label>
+    <p class="hint in-risk" id="inRisk" hidden></p>
+    <p class="err" id="inErr" role="alert"></p>
+    <div class="actions">
+      <button class="text-btn danger" id="inDel" type="button" hidden>삭제</button>
+      <span class="spacer"></span>
+      <button class="text-btn" type="button" id="inCancel">취소</button>
+      <button class="btn" type="submit">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="fbDlg">
+  <form id="fbForm" method="dialog" class="form">
+    <h2>피드백</h2>
+    <p class="m" id="fbFor" style="margin:0;color:var(--muted)"></p>
+    <div id="fbTheirs"></div>
+    <fieldset><legend>어땠어요?</legend><div class="hearts" id="fbRate" role="radiogroup" aria-label="하트 점수"></div></fieldset>
+    <fieldset><legend>한마디 고르기 (여러 개)</legend><div class="tags in-tags" id="fbTags"></div></fieldset>
+    <label>하고 싶은 말 (선택)<textarea id="fbText" maxlength="300" placeholder="다음엔 이렇게 해 주면 좋겠어"></textarea></label>
+    <p class="hint">보내면 상대방 폰에 "피드백이 도착했어요" 알림만 가요. 내용은 앱을 열어야 보여요.</p>
+    <p class="err" id="fbErr" role="alert"></p>
+    <div class="actions"><span class="spacer"></span><button class="text-btn" type="button" id="fbCancel">닫기</button><button class="btn" type="submit" id="fbSend">보내기</button></div>
   </form>
 </dialog>
 

@@ -228,3 +228,15 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .cy-legend .k.p{background:var(--cy-bg)}.cy-legend .k.pp{outline:2px dashed var(--cy);outline-offset:-2px}
 .cy-legend .k.f{background:var(--cy-f)}.cy-legend .k.o{background:var(--cy-o)}
 .tabs button{min-width:0}
+
+/* 관계 기록·피드백 */
+.in-tags label{color:var(--cy)}
+.in-risk{color:var(--cy-ink);font-weight:600}
+.hearts{display:flex;gap:6px}
+.hearts button{width:48px;height:48px;border-radius:50%;border:2px solid var(--line);background:var(--card);font-size:22px;line-height:1;cursor:pointer;color:var(--muted)}
+.hearts button.on{border-color:var(--cy);color:var(--cy);background:var(--cy-bg)}
+.fb-card{background:var(--cy-bg);color:var(--ink);border-radius:14px;padding:12px 14px;margin:4px 0}
+.fb-card b{color:var(--cy-ink)}
+.in-meta{display:flex;flex-wrap:wrap;gap:4px 10px}
+.in-edit{min-height:36px;padding:0 4px}
+.in-dot{font-size:9px;line-height:7px;color:var(--cy)}

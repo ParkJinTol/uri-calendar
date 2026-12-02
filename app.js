@@ -87,6 +87,7 @@ function renderCal() {
   const LANES = 3;   // 한 칸에 보여 줄 선(여러 날 일정)의 최대 줄 수
   const showLunar = lunarOn() && !!LUNAR_FMT;
   const cySt = cyOn() ? cycleCalc() : null;
+  const inDays = cySt && inMine() ? new Set(IN.list.map(r => r.date)) : null;
   for (let w = 0; w < 6; w++) {
     const days = [];
     for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); days.push({ d, k: ymd(d) }); }
@@ -113,8 +114,9 @@ function renderCal() {
       }
       const dots = [...new Set(single.map(e => e.tag))].slice(0, 4).map(t => `<span class="dot" style="background:${tagOf(t).c}"></span>`).join("");
       const cyT = cySt && cySt.map.get(k);
+      const inT = inDays && inDays.has(k);
       const cls = ["cell", cyT && "cy-" + cyT, d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
-      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}</span></button>`;
+      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}${inT ? '<span class="in-dot" aria-hidden="true">♥</span>' : ""}</span></button>`;
     }
   }
   $("#grid").innerHTML = h;
@@ -123,8 +125,10 @@ function renderCal() {
   $("#dayLabel").textContent = S.sel === today ? `오늘, ${nice(S.sel)}` : nice(S.sel);
   const list = eventsOn(S.sel);
   const cyTxt = cySt ? cycleDayText(cySt, S.sel) : "";
+  const inDay = inMine() ? IN.list.filter(r => r.date === S.sel) : [];
+  const inLine = inDay.map(r => `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">♥ 관계 기록${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}</span></span></li>`).join("");
   const cyLine = cyTxt ? `<li class="item" data-go="cycle"><span class="bar" style="background:${CYC[cySt.map.get(S.sel)]}"></span><span class="main"><span class="t">${esc(cyTxt)}</span><br><span class="m">${esc(cyOwnerName() ? cyOwnerName() + "의 주기" : "주기")}</span></span></li>` : "";
-  $("#dayList").innerHTML = cyLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
+  $("#dayList").innerHTML = cyLine + inLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
   // 일정마다 가장 가까운 한 번만 보여 줘요 (매주 반복이 목록을 덮지 않게)
   const up = [], seen = new Set();
   for (let i = 0; i < 60 && up.length < 8; i++) {
@@ -577,12 +581,19 @@ function fillOwnerSel(sel) {
   const cur = S.settings.cycleOwner || S.store?.myEmail?.() || members[0] || "";
   sel.innerHTML = members.map(m => `<option value="${esc(m)}"${m === cur ? " selected" : ""}>${esc(nameOf(m, ""))}${m === S.store?.myEmail?.() ? " (나)" : ""}</option>`).join("") || `<option value="">나</option>`;
 }
+function fillPartnerSel() {
+  const members = (S.room || {}).members || [], owner = S.settings.cycleOwner || "";
+  const others = members.filter(m => m !== owner);
+  const cur = S.settings.cyPartner || (others.length === 1 ? others[0] : "");
+  $("#cyPartner").innerHTML = `<option value="">고르지 않음 (관계 기록 안 씀)</option>` + others.map(m => `<option value="${esc(m)}"${m === cur ? " selected" : ""}>${esc(nameOf(m, ""))}${m === S.store?.myEmail?.() ? " (나)" : ""}</option>`).join("");
+}
 function cycleDayText(st, day) {
   const t = st.map.get(day); if (!t) return "";
   if (t === "p") { const c = [...st.list].reverse().find(c => c.start <= day && dayDiff(c.start, day) < 15); return c ? `생리 ${dayDiff(c.start, day) + 1}일째` : CYL.p; }
   return CYL[t];
 }
 function renderCycle() {
+  renderIntimacy();
   const on = cyOn();
   $("#cyEmpty").hidden = on; $("#cyMain").hidden = !on;
   if (!on) { fillOwnerSel($("#cyOwner")); return; }
@@ -613,7 +624,7 @@ function renderCycle() {
   if (document.activeElement?.closest?.("#cySet")) return;   // 고치는 중에는 덮어쓰지 않아요
   $("#cyLen").value = S.settings.cycleLen || ""; $("#cyPlen").value = S.settings.periodLen || "";
   $("#cyBefore").value = String(S.settings.cyBefore ?? 2); $("#cyOvul").checked = S.settings.cyOvul !== false;
-  $("#cyTo").value = S.settings.cyTo || "all"; fillOwnerSel($("#cyOwner2"));
+  $("#cyTo").value = S.settings.cyTo || "all"; fillOwnerSel($("#cyOwner2")); fillPartnerSel();
 }
 const numIn = (v, lo, hi) => { const n = parseInt(v, 10); return n >= lo && n <= hi ? n : 0; };
 async function cyStart(ev) {
@@ -621,7 +632,7 @@ async function cyStart(ev) {
   const first = $("#cyFirst").value, today = ymd(new Date());
   if (first && first > today) { $("#cyErr0").textContent = "앞으로의 날짜는 넣을 수 없어요."; return; }
   try {
-    await S.store.saveSettings({ cycleOn: true, cycleOwner: $("#cyOwner").value || "", cycleLen: numIn($("#cyLen0").value, 15, 60), periodLen: numIn($("#cyPlen0").value, 1, 14), cyBefore: S.settings.cyBefore ?? 2, cyOvul: S.settings.cyOvul !== false, cyTo: S.settings.cyTo || "all" });
+    await S.store.saveSettings({ cycleOn: true, cycleOwner: $("#cyOwner").value || "", cycleLen: numIn($("#cyLen0").value, 15, 60), periodLen: numIn($("#cyPlen0").value, 1, 14), cyBefore: S.settings.cyBefore ?? 2, cyOvul: S.settings.cyOvul !== false, cyTo: S.settings.cyTo || "all", cyPartner: S.settings.cyPartner || (((S.room || {}).members || []).filter(m => m !== ($("#cyOwner").value || "")).length === 1 ? ((S.room || {}).members || []).find(m => m !== $("#cyOwner").value) : "") });
     if (first && !(S.cycles || []).some(c => c.start === first)) await S.store.addCycle({ start: first, end: "" });
     $("#cyErr0").textContent = "";
   } catch (e) { console.error(e); $("#cyErr0").textContent = "저장하지 못했어요. 다시 눌러 주세요."; }
@@ -644,7 +655,7 @@ async function cyAction() {
 async function cySaveSet(ev) {
   ev.preventDefault();
   try {
-    await S.store.saveSettings({ cycleLen: numIn($("#cyLen").value, 15, 60), periodLen: numIn($("#cyPlen").value, 1, 14), cyBefore: Number($("#cyBefore").value), cyOvul: $("#cyOvul").checked, cyTo: $("#cyTo").value, cycleOwner: $("#cyOwner2").value || S.settings.cycleOwner || "" });
+    await S.store.saveSettings({ cycleLen: numIn($("#cyLen").value, 15, 60), periodLen: numIn($("#cyPlen").value, 1, 14), cyBefore: Number($("#cyBefore").value), cyOvul: $("#cyOvul").checked, cyTo: $("#cyTo").value, cycleOwner: $("#cyOwner2").value || S.settings.cycleOwner || "", cyPartner: $("#cyPartner").value || "" });
     $("#cySetOk").textContent = "저장했어요."; document.activeElement?.blur?.();
     setTimeout(() => { $("#cySetOk").textContent = ""; }, 2500);
   } catch (e) { console.error(e); $("#cySetOk").textContent = "저장하지 못했어요."; }
@@ -673,6 +684,88 @@ function syncCyNoti() {
   clearTimeout(CY.t);
   if (stable(want) === stable(S.settings.cyNoti || { on: false })) return;
   CY.t = setTimeout(() => S.store.saveSettings({ cyNoti: want }).catch(() => {}), 1500);
+}
+
+/* ---------- 관계 기록 (주기 주인과 파트너 두 사람만) ---------- */
+const PROT = [["condom", "콘돔"], ["pill", "피임약 복용 중"], ["withdrawal", "질외사정"], ["after", "사후피임약"], ["none", "피임 안 함"]];
+const FB_TAGS = ["최고였어요", "다정했어요", "편안했어요", "더 천천히", "더 길게", "조금 아팠어요", "피곤했어요", "다음엔 피임 꼭"];
+const IN = { list: [], editing: null, fbFor: null, rate: 0 };
+const inPair = () => { const o = (S.settings.cycleOwner || "").toLowerCase(), p = (S.settings.cyPartner || "").toLowerCase(); return o && p && o !== p ? [o, p] : null; };
+const inMine = () => { const pr = inPair(), me = S.store?.myEmail?.() || ""; return !!(pr && pr.includes(me)); };
+const protText = r => (r.prot || []).map(k => (PROT.find(p => p[0] === k) || [])[1]).filter(Boolean).join(", ") || "피임 기록 없음";
+// 가임기에 콘돔·피임약 없이 기록하면 임신 가능성을 알려 줘요 (참고용)
+function inRisk(r) {
+  if (!cyOn() || !r?.date) return "";
+  const t = cycleCalc().map.get(r.date), pr = r.prot || [];
+  if ((t === "f" || t === "o") && !pr.includes("condom") && !pr.includes("pill")) return `${t === "o" ? "배란 예정일" : "가임기"}에 콘돔·피임약 없이 기록됐어요. 임신 가능성이 있어요.`;
+  return "";
+}
+function fbText(fb) {
+  if (!fb) return "";
+  const h = fb.rate ? "♥".repeat(fb.rate) + "♡".repeat(5 - fb.rate) : "";
+  return [h, (fb.tags || []).join(" · "), fb.text].filter(Boolean).map(esc).join("<br>");
+}
+function renderIntimacy() {
+  const box = $("#inBox"), setup = $("#inSetup");
+  if (!box) return;
+  const pr = inPair(), mine = inMine();
+  box.hidden = !cyOn() || !mine;
+  setup.hidden = !cyOn() || !!pr;
+  if (box.hidden) return;
+  const me = S.store.myEmail(), other = pr.find(x => x !== me);
+  $("#inWho").textContent = `${nameOf(pr[0], "")}님과 ${nameOf(pr[1], "")}님 두 사람만 볼 수 있어요. 달력방의 다른 멤버에게는 보이지 않아요.`;
+  const rows = IN.list.filter(r => r.date).sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).slice(0, 20);
+  $("#inList").innerHTML = rows.length ? rows.map(r => {
+    const fb = r.feedback || {}, theirs = fb[other], minefb = fb[me], risk = inRisk(r);
+    const badge = [theirs && `💌 ${esc(nameOf(other, ""))}님 피드백 ${theirs.rate ? "♥".repeat(theirs.rate) : ""}`, minefb && "보낸 피드백 있음"].filter(Boolean).join(" · ");
+    return `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">${esc(nice(r.date))}${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}${risk ? ` · <b style="color:var(--cy-ink)">임신 가능성</b>` : ""}</span>${badge ? `<br><span class="m">${badge}</span>` : ""}</span><span class="when"><button type="button" class="text-btn in-edit" data-inedit="${esc(r.id)}">고치기</button></span></li>`;
+  }).join("") : `<li class="empty-line">아직 기록이 없어요.</li>`;
+}
+function renderProt(sel) { $("#inProt").innerHTML = PROT.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${sel.includes(k) ? "checked" : ""}><span style="color:var(--ink)">${l}</span></label>`).join(""); }
+function inProtSel() { return [...document.querySelectorAll("#inProt input:checked")].map(i => i.value); }
+function inRiskShow() { const t = inRisk({ date: $("#inDate").value, prot: inProtSel() }); $("#inRisk").textContent = t; $("#inRisk").hidden = !t; }
+function openIn(r) {
+  IN.editing = r || null;
+  $("#inTitle").textContent = r ? "관계 기록 고치기" : "관계 기록";
+  $("#inDate").value = r?.date || (S.sel <= ymd(new Date()) ? S.sel : ymd(new Date())); $("#inDate").max = ymd(new Date());
+  $("#inTime").value = r?.time || ""; $("#inNote").value = r?.note || "";
+  renderProt(r?.prot || []); inRiskShow();
+  $("#inErr").textContent = ""; const d = $("#inDel"); d.hidden = !r; d.textContent = "삭제"; delete d.dataset.armed;
+  $("#inDlg").showModal();
+}
+async function saveIn(ev) {
+  ev.preventDefault();
+  const pr = inPair(); if (!pr) return;
+  const date = $("#inDate").value; if (!date) { $("#inErr").textContent = "날짜를 골라 주세요."; return; }
+  if (date > ymd(new Date())) { $("#inErr").textContent = "앞으로의 날짜는 기록할 수 없어요."; return; }
+  let prot = inProtSel(); if (prot.includes("none") && prot.length > 1) prot = prot.filter(k => k !== "none");
+  const data = { date, time: $("#inTime").value || "", prot, note: $("#inNote").value.trim() };
+  try {
+    if (IN.editing) await S.store.updateIntimacy(IN.editing.id, data);
+    else await S.store.addIntimacy({ ...data, who: pr });
+    $("#inDlg").close();
+  } catch (e) { console.error(e); $("#inErr").textContent = e?.code === "permission-denied" ? "아직 서버 보안 규칙이 적용되지 않았어요. 잠시 뒤 다시 해 주세요." : "저장하지 못했어요. 다시 눌러 주세요."; }
+}
+function renderRate() { $("#fbRate").innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === IN.rate}" aria-label="하트 ${n}개" data-rate="${n}" class="${n <= IN.rate ? "on" : ""}">♥</button>`).join(""); }
+function openFb(id) {
+  const r = IN.list.find(x => x.id === id); if (!r) return;
+  IN.fbFor = r;
+  const me = S.store.myEmail(), other = (r.who || []).find(x => x !== me) || "", fb = r.feedback || {};
+  $("#fbFor").textContent = `${nice(r.date)}${r.time ? " " + r.time : ""} · ${protText(r)}${r.note ? " · " + r.note : ""}`;
+  $("#fbTheirs").innerHTML = fb[other] ? `<div class="fb-card"><b>${esc(nameOf(other, ""))}님이 보낸 피드백</b><br>${fbText(fb[other])}</div>` : "";
+  const m = fb[me] || {};
+  IN.rate = m.rate || 0; renderRate();
+  $("#fbTags").innerHTML = FB_TAGS.map(t => `<label><input type="checkbox" value="${esc(t)}" ${(m.tags || []).includes(t) ? "checked" : ""}><span style="color:var(--ink)">${esc(t)}</span></label>`).join("");
+  $("#fbText").value = m.text || ""; $("#fbErr").textContent = "";
+  $("#fbSend").textContent = fb[me] ? "다시 보내기" : `${nameOf(other, "") || "상대방"}님에게 보내기`;
+  $("#fbDlg").showModal();
+}
+async function sendFb(ev) {
+  ev.preventDefault();
+  const tags = [...document.querySelectorAll("#fbTags input:checked")].map(i => i.value), text = $("#fbText").value.trim();
+  if (!IN.rate && !tags.length && !text) { $("#fbErr").textContent = "하트나 한마디 중 하나는 골라 주세요."; return; }
+  try { await S.store.sendFeedback(IN.fbFor.id, { rate: IN.rate, tags, text }); $("#fbDlg").close(); }
+  catch (e) { console.error(e); $("#fbErr").textContent = "보내지 못했어요. 다시 눌러 주세요."; }
 }
 
 /* ---------- 탭 ---------- */
@@ -836,6 +929,8 @@ function startData() {
   S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderCal(); renderBaby(); renderCycle(); syncCyNoti(); }, onDataError));
   CY.loaded = false; S.cycles = [];
   if (S.store.onCycles) S.unsubs.push(S.store.onCycles(list => { S.cycles = list; CY.loaded = true; renderCal(); renderCycle(); syncCyNoti(); }, onDataError));
+  IN.list = [];
+  if (S.store.onIntimacy) S.unsubs.push(S.store.onIntimacy(list => { IN.list = list; renderCal(); renderIntimacy(); }, e => { console.warn("intimacy", e?.code); IN.list = []; }));
   S.unsubs.push(S.store.onLogs(`${addDays(ymd(new Date()), -30)}T00:00`, list => { S.logs = list; renderBaby(); }, onDataError));
   if (S.store.mode === "demo") notice("미리보기 모드예요. 지금은 이 기기에만 저장되고, Firebase를 연결하면 초대한 사람과 함께 써요.");
 }
@@ -879,6 +974,27 @@ function bind() {
   });
   $("#addEv").addEventListener("click", () => openEv(null));
   $("#cyEmpty").addEventListener("submit", cyStart);
+  $("#inAdd").addEventListener("click", () => openIn(null));
+  $("#inForm").addEventListener("submit", saveIn);
+  $("#inCancel").addEventListener("click", () => $("#inDlg").close());
+  $("#inProt").addEventListener("change", e => {
+    if (e.target.value === "none" && e.target.checked) document.querySelectorAll("#inProt input").forEach(i => { if (i.value !== "none") i.checked = false; });
+    else if (e.target.checked) { const n = document.querySelector('#inProt input[value="none"]'); if (n) n.checked = false; }
+    inRiskShow();
+  });
+  $("#inDate").addEventListener("change", inRiskShow);
+  $("#inDel").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; }
+    try { await S.store.deleteIntimacy(IN.editing.id); $("#inDlg").close(); } catch { $("#inErr").textContent = "삭제하지 못했어요."; }
+  });
+  document.addEventListener("click", e => {
+    const ed = e.target.closest("[data-inedit]"); if (ed) { e.stopPropagation(); openIn(IN.list.find(r => r.id === ed.dataset.inedit)); return; }
+    const fb = e.target.closest("[data-fb]"); if (fb) openFb(fb.dataset.fb);
+  }, true);
+  $("#fbRate").addEventListener("click", e => { const b = e.target.closest("[data-rate]"); if (!b) return; const n = Number(b.dataset.rate); IN.rate = IN.rate === n ? 0 : n; renderRate(); });
+  $("#fbForm").addEventListener("submit", sendFb);
+  $("#fbCancel").addEventListener("click", () => $("#fbDlg").close());
   $("#cyBtn").addEventListener("click", cyAction);
   $("#cyDate").addEventListener("change", () => { CY.dateTouched = true; $("#cyErr").textContent = ""; });
   $("#cySet").addEventListener("submit", cySaveSet);
