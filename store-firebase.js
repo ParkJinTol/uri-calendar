@@ -2,6 +2,7 @@
 // rooms/{방}            : name, owner, members(이메일 목록, 소문자), names{이메일: 구글 이름}, nicks{이메일: 직접 정한 닉네임}, settings{...}
 // rooms/{방}/events     : 일정
 // rooms/{방}/babylogs   : 육아 기록
+// rooms/{방}/cycles     : 주기 기록 { start, end } (생리 시작·끝난 날)
 // 예전 구조(events, babylogs, meta/settings)는 처음 한 번 '우리 집' 방으로 옮겨요.
 const V = "10.12.2";
 const base = `https://www.gstatic.com/firebasejs/${V}`;
@@ -27,7 +28,7 @@ export async function createStore(config) {
   });
   A.getRedirectResult(auth).catch(() => {});
 
-  let roomId = null, roomDoc = null, evCol = null, logCol = null;
+  let roomId = null, roomDoc = null, evCol = null, logCol = null, cyCol = null;
   const myEmail = () => (current?.email || "").trim().toLowerCase();
   const cleanEmail = e => String(e || "").trim().toLowerCase();
   const stamp = () => ({ byUid: current?.uid || "", byName: current?.name || "", byEmail: myEmail(), updatedAt: F.serverTimestamp() });
@@ -61,7 +62,7 @@ export async function createStore(config) {
     },
     useRoom(id) {
       roomId = id; roomDoc = F.doc(roomsCol, id);
-      evCol = F.collection(roomDoc, "events"); logCol = F.collection(roomDoc, "babylogs");
+      evCol = F.collection(roomDoc, "events"); logCol = F.collection(roomDoc, "babylogs"); cyCol = F.collection(roomDoc, "cycles");
       // 다른 멤버에게 내 이름이 보이도록 기록 (이메일에 점이 있어 FieldPath 사용)
       F.updateDoc(roomDoc, new F.FieldPath("names", myEmail()), current?.name || myEmail()).catch(() => {});
     },
@@ -132,6 +133,11 @@ export async function createStore(config) {
       await F.setDoc(F.doc(db, "devices", id), { token, uid: current?.uid || "", email: myEmail(), name: current?.name || "", ua: navigator.userAgent.slice(0, 200), updatedAt: F.serverTimestamp() });
       return true;
     },
+    /* ----- 주기 기록 ----- */
+    onCycles(cb, err) { return F.onSnapshot(cyCol, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
+    addCycle: c => F.addDoc(cyCol, { ...c, ...stamp() }),
+    updateCycle: (id, c) => F.updateDoc(F.doc(cyCol, id), { ...c, ...stamp() }),
+    deleteCycle: id => F.deleteDoc(F.doc(cyCol, id)),
     addLog: l => F.addDoc(logCol, { ...l, ...stamp() }),
     deleteLog: id => F.deleteDoc(F.doc(logCol, id))
   };

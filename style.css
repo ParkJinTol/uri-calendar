@@ -205,3 +205,26 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .nick-edit{display:flex;gap:8px;align-items:center;width:100%}
 .nick-edit input{flex:1;min-width:0}
 .nick-edit .btn{min-height:44px;padding:0 16px;flex:none}
+
+/* 주기 기록 */
+:root{--cy:#ff5c7a;--cy-bg:light-dark(#ffd9e1,#5a2333);--cy-ink:light-dark(#c2185b,#ffb3c4);--cy-f:light-dark(#dff3e7,#1d3a2a);--cy-o:light-dark(#a9e3c3,#2f6b49);--cy-o-ink:light-dark(#0f5c34,#c9f5dc)}
+.cell:not(.today).cy-p .n{background:var(--cy-bg);color:var(--cy-ink);font-weight:600}
+.cell:not(.today).cy-pp .n{outline:2px dashed var(--cy);outline-offset:-3px;color:var(--cy-ink)}
+.cell:not(.today).cy-f .n{background:var(--cy-f)}
+.cell:not(.today).cy-o .n{background:var(--cy-o);color:var(--cy-o-ink);font-weight:700}
+.cell.today.cy-p .n,.cell.today.cy-pp .n{box-shadow:0 0 0 3px var(--cy)}
+.cell.today.cy-o .n,.cell.today.cy-f .n{box-shadow:0 0 0 3px var(--cy-o)}
+.cy-card{background:var(--cy);color:#fff;border-radius:20px;padding:20px;margin-bottom:14px}
+.cy-who{font-size:14px;opacity:.9}
+.cy-big{font-family:"Gowun Dodum",sans-serif;font-size:36px;line-height:1.15;margin:4px 0}
+.cy-sub{font-weight:600}
+.cy-more{font-size:14px;opacity:.95;margin-top:6px}
+.cy-act{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.cy-act input{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px}
+.cy-act .btn{min-height:52px;background:var(--cy);border-color:var(--cy)}
+.cy-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.cy-legend span{display:inline-flex;align-items:center;gap:6px}
+.cy-legend .k{width:14px;height:14px;border-radius:50%;display:inline-block}
+.cy-legend .k.p{background:var(--cy-bg)}.cy-legend .k.pp{outline:2px dashed var(--cy);outline-offset:-2px}
+.cy-legend .k.f{background:var(--cy-f)}.cy-legend .k.o{background:var(--cy-o)}
+.tabs button{min-width:0}

@@ -86,6 +86,7 @@ function renderCal() {
   let h = DOW.map((d, i) => `<div class="dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" role="columnheader">${d}</div>`).join("");
   const LANES = 3;   // 한 칸에 보여 줄 선(여러 날 일정)의 최대 줄 수
   const showLunar = lunarOn() && !!LUNAR_FMT;
+  const cySt = cyOn() ? cycleCalc() : null;
   for (let w = 0; w < 6; w++) {
     const days = [];
     for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); days.push({ d, k: ymd(d) }); }
@@ -111,15 +112,19 @@ function renderCal() {
         segs[l] = `<span class="${cl}" style="background:${tagOf(e.tag).c}">${label}</span>`;
       }
       const dots = [...new Set(single.map(e => e.tag))].slice(0, 4).map(t => `<span class="dot" style="background:${tagOf(t).c}"></span>`).join("");
-      const cls = ["cell", d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
-      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}</span></button>`;
+      const cyT = cySt && cySt.map.get(k);
+      const cls = ["cell", cyT && "cy-" + cyT, d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
+      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}</span></button>`;
     }
   }
   $("#grid").innerHTML = h;
-  $("#legend").innerHTML = TAGS().map(t => `<span><span class="dot" style="background:${t.c}"></span>${esc(t.l)}</span>`).join("");
+  $("#legend").innerHTML = TAGS().map(t => `<span><span class="dot" style="background:${t.c}"></span>${esc(t.l)}</span>`).join("")
+    + (cySt ? `<span><span class="dot" style="background:var(--cy)"></span>생리</span><span><span class="dot" style="background:var(--cy-o)"></span>가임기</span>` : "");
   $("#dayLabel").textContent = S.sel === today ? `오늘, ${nice(S.sel)}` : nice(S.sel);
   const list = eventsOn(S.sel);
-  $("#dayList").innerHTML = list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`;
+  const cyTxt = cySt ? cycleDayText(cySt, S.sel) : "";
+  const cyLine = cyTxt ? `<li class="item" data-go="cycle"><span class="bar" style="background:${CYC[cySt.map.get(S.sel)]}"></span><span class="main"><span class="t">${esc(cyTxt)}</span><br><span class="m">${esc(cyOwnerName() ? cyOwnerName() + "의 주기" : "주기")}</span></span></li>` : "";
+  $("#dayList").innerHTML = cyLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
   // 일정마다 가장 가까운 한 번만 보여 줘요 (매주 반복이 목록을 덮지 않게)
   const up = [], seen = new Set();
   for (let i = 0; i < 60 && up.length < 8; i++) {
@@ -516,12 +521,167 @@ async function testNoti() {
   catch { $("#notiStatus").textContent = "시험 알림을 띄우지 못했어요."; }
 }
 
+/* ---------- 주기 (생리 기록·예정일·가임기 예측) ---------- */
+// 기록은 rooms/{방}/cycles { start, end } 에 저장되고 달력방 멤버가 함께 봐요.
+// 상대방 폰 알림은 예측 요약(settings.cyNoti)만 보고 보내므로 서버가 따로 읽는 문서가 늘지 않아요.
+const CY = { loaded: false, t: 0, dateTouched: false, editing: null };
+const CYL = { p: "생리 기간", pp: "생리 예정", f: "가임기", o: "배란 예정일" };
+const CYC = { p: "var(--cy)", pp: "var(--cy)", f: "var(--cy-o)", o: "var(--cy-o)" };
+const cyOn = () => !!S.settings.cycleOn;
+const avgOf = a => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+const md = s => { const d = parse(s); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+function cycleCalc() {
+  const today = ymd(new Date());
+  const list = (S.cycles || []).filter(c => /^\d{4}-\d{2}-\d{2}$/.test(c.start || "")).slice().sort((a, b) => a.start.localeCompare(b.start));
+  const lens = [];
+  for (let i = 1; i < list.length; i++) { const d = dayDiff(list[i - 1].start, list[i].start); if (d >= 15 && d <= 60) lens.push(d); }
+  const recent = lens.slice(-6), autoLen = recent.length ? avgOf(recent) : 0;
+  // 기록이 2번 이상 쌓이면 최근 기록으로, 그 전에는 직접 넣은 값(없으면 28일)으로 계산해요
+  const len = recent.length >= 2 ? autoLen : (Number(S.settings.cycleLen) || autoLen || 28);
+  const pl = list.filter(c => c.end && c.end >= c.start).map(c => dayDiff(c.start, c.end) + 1).filter(n => n >= 1 && n <= 14).slice(-6);
+  const plen = pl.length >= 2 ? avgOf(pl) : (Number(S.settings.periodLen) || (pl.length ? avgOf(pl) : 5));
+  const map = new Map(), PRI = { p: 4, pp: 3, o: 2, f: 1 };
+  const put = (k, t) => { if ((PRI[map.get(k)] || 0) < PRI[t]) map.set(k, t); };
+  const fert = ov => { for (let i = -5; i <= 1; i++) put(addDays(ov, i), i === 0 ? "o" : "f"); };
+  const last = list[list.length - 1];
+  let ongoing = null;
+  list.forEach((c, i) => {
+    let end = c.end && c.end >= c.start ? c.end : null;
+    if (!end) {
+      if (c === last && c.start <= today && dayDiff(c.start, today) < 15) {   // 지금 진행 중
+        ongoing = c; end = today;
+        for (let k = 1; dayDiff(c.start, addDays(today, k)) < plen; k++) put(addDays(today, k), "pp");
+      } else end = addDays(c.start, plen - 1);
+    }
+    for (let d = c.start; d <= end && dayDiff(c.start, d) < 15; d = addDays(d, 1)) put(d, "p");
+    const nx = list[i + 1]; if (nx && dayDiff(c.start, nx.start) >= 15) fert(addDays(nx.start, -14));
+  });
+  let next = null, late = 0;
+  if (last) {
+    next = addDays(last.start, len);
+    while (dayDiff(next, today) > 7) next = addDays(next, len);   // 기록 없이 일주일 넘게 지나면 다음 주기로 넘겨요
+    if (today > next) late = dayDiff(next, today);
+    for (let k = 0; k < 6; k++) {
+      const st = addDays(next, k * len);
+      if (k || !late) for (let j = 0; j < plen; j++) put(addDays(st, j), "pp");
+      fert(addDays(st, -14));
+    }
+  }
+  let ov = next ? addDays(next, -14) : null;
+  if (ov && dayDiff(ov, today) > 1) ov = addDays(next, len - 14);
+  return { today, list, len, autoLen, nLens: recent.length, plen, map, next, late, ongoing, ov };
+}
+function cyOwnerName() { const o = S.settings.cycleOwner; return o ? nameOf(o, "") : ""; }
+function fillOwnerSel(sel) {
+  const r = S.room || {}, members = r.members || [];
+  const cur = S.settings.cycleOwner || S.store?.myEmail?.() || members[0] || "";
+  sel.innerHTML = members.map(m => `<option value="${esc(m)}"${m === cur ? " selected" : ""}>${esc(nameOf(m, ""))}${m === S.store?.myEmail?.() ? " (나)" : ""}</option>`).join("") || `<option value="">나</option>`;
+}
+function cycleDayText(st, day) {
+  const t = st.map.get(day); if (!t) return "";
+  if (t === "p") { const c = [...st.list].reverse().find(c => c.start <= day && dayDiff(c.start, day) < 15); return c ? `생리 ${dayDiff(c.start, day) + 1}일째` : CYL.p; }
+  return CYL[t];
+}
+function renderCycle() {
+  const on = cyOn();
+  $("#cyEmpty").hidden = on; $("#cyMain").hidden = !on;
+  if (!on) { fillOwnerSel($("#cyOwner")); return; }
+  const st = cycleCalc(), who = cyOwnerName();
+  $("#cyWho").textContent = who ? `${who}의 주기` : "주기";
+  let big, sub, more = "";
+  if (!st.list.length) { big = "기록을 시작해요"; sub = "가장 최근 생리 시작일을 아래에 넣어 주세요."; }
+  else if (st.ongoing) { big = `생리 ${dayDiff(st.ongoing.start, st.today) + 1}일째`; sub = `보통 ${st.plen}일쯤 이어져요. 끝나면 아래 버튼을 눌러 주세요.`; }
+  else if (st.late) { big = `${st.late}일 늦어지고 있어요`; sub = `예정일은 ${nice(st.next)}였어요.`; }
+  else { const d = dayDiff(st.today, st.next); big = d === 0 ? "오늘 생리 예정일" : `생리 예정 D-${d}`; sub = `다음 생리 예정 ${nice(st.next)}`; }
+  if (st.list.length) {
+    const t = st.map.get(st.today);
+    const fs = st.ov ? `가임기 ${md(addDays(st.ov, -5))}~${md(addDays(st.ov, 1))} · 배란 예정 ${md(st.ov)}` : "";
+    more = (t === "o" ? "오늘은 배란 예정일이에요. " : t === "f" ? "오늘은 가임기예요. " : "") + fs;
+  }
+  $("#cyBig").textContent = big; $("#cySub").textContent = sub; $("#cyMore").textContent = more;
+  $("#cyBtn").textContent = st.ongoing ? "생리 끝났어요" : "생리 시작했어요";
+  if (!CY.dateTouched) $("#cyDate").value = st.today;
+  $("#cyDate").max = st.today;
+  const rows = [...st.list].reverse().slice(0, 24);
+  $("#cyList").innerHTML = rows.length ? rows.map(c => {
+    const i = st.list.indexOf(c), nx = st.list[i + 1];
+    const days = c.end && c.end >= c.start ? `${dayDiff(c.start, c.end) + 1}일` : (c === st.ongoing ? "진행 중" : "끝난 날 미기록");
+    const cyc = nx ? ` · 주기 ${dayDiff(c.start, nx.start)}일` : "";
+    return `<li class="item" data-cy="${esc(c.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">${esc(nice(c.start))}${c.end ? ` ~ ${esc(md(c.end))}` : ""}</span><br><span class="m">${days}${cyc}${authorOf(c) ? ` · ${esc(authorOf(c))} 기록` : ""}</span></span></li>`;
+  }).join("") : `<li class="empty-line">아직 기록이 없어요.</li>`;
+  $("#cyAuto").textContent = st.nLens >= 2 ? `최근 기록 ${st.nLens + 1}번으로 계산한 평균 주기는 ${st.autoLen}일, 생리 기간은 ${st.plen}일이에요. 기록이 쌓이면 자동으로 맞춰져요.` : "기록이 3번 이상 쌓이면 평균 주기를 자동으로 계산해요. 그 전에는 아래 값으로 예측해요.";
+  if (document.activeElement?.closest?.("#cySet")) return;   // 고치는 중에는 덮어쓰지 않아요
+  $("#cyLen").value = S.settings.cycleLen || ""; $("#cyPlen").value = S.settings.periodLen || "";
+  $("#cyBefore").value = String(S.settings.cyBefore ?? 2); $("#cyOvul").checked = S.settings.cyOvul !== false;
+  $("#cyTo").value = S.settings.cyTo || "all"; fillOwnerSel($("#cyOwner2"));
+}
+const numIn = (v, lo, hi) => { const n = parseInt(v, 10); return n >= lo && n <= hi ? n : 0; };
+async function cyStart(ev) {
+  ev.preventDefault();
+  const first = $("#cyFirst").value, today = ymd(new Date());
+  if (first && first > today) { $("#cyErr0").textContent = "앞으로의 날짜는 넣을 수 없어요."; return; }
+  try {
+    await S.store.saveSettings({ cycleOn: true, cycleOwner: $("#cyOwner").value || "", cycleLen: numIn($("#cyLen0").value, 15, 60), periodLen: numIn($("#cyPlen0").value, 1, 14), cyBefore: S.settings.cyBefore ?? 2, cyOvul: S.settings.cyOvul !== false, cyTo: S.settings.cyTo || "all" });
+    if (first && !(S.cycles || []).some(c => c.start === first)) await S.store.addCycle({ start: first, end: "" });
+    $("#cyErr0").textContent = "";
+  } catch (e) { console.error(e); $("#cyErr0").textContent = "저장하지 못했어요. 다시 눌러 주세요."; }
+}
+async function cyAction() {
+  const st = cycleCalc(), d = $("#cyDate").value || st.today;
+  const err = m => { $("#cyErr").textContent = m; };
+  if (d > st.today) return err("앞으로의 날짜는 기록할 수 없어요.");
+  try {
+    if (st.ongoing) {
+      if (d < st.ongoing.start) return err("시작한 날보다 앞선 날짜예요.");
+      await S.store.updateCycle(st.ongoing.id, { end: d });
+    } else {
+      if (st.list.some(c => Math.abs(dayDiff(c.start, d)) < 10)) return err("그 날 가까이에 이미 기록이 있어요. 아래 기록을 눌러 고쳐 주세요.");
+      await S.store.addCycle({ start: d, end: "" });
+    }
+    err(""); CY.dateTouched = false;
+  } catch (e) { console.error(e); err("저장하지 못했어요. 다시 눌러 주세요."); }
+}
+async function cySaveSet(ev) {
+  ev.preventDefault();
+  try {
+    await S.store.saveSettings({ cycleLen: numIn($("#cyLen").value, 15, 60), periodLen: numIn($("#cyPlen").value, 1, 14), cyBefore: Number($("#cyBefore").value), cyOvul: $("#cyOvul").checked, cyTo: $("#cyTo").value, cycleOwner: $("#cyOwner2").value || S.settings.cycleOwner || "" });
+    $("#cySetOk").textContent = "저장했어요."; document.activeElement?.blur?.();
+    setTimeout(() => { $("#cySetOk").textContent = ""; }, 2500);
+  } catch (e) { console.error(e); $("#cySetOk").textContent = "저장하지 못했어요."; }
+}
+function openCy(id) {
+  const c = (S.cycles || []).find(x => x.id === id); if (!c) return;
+  CY.editing = c; $("#cyS").value = c.start; $("#cyE").value = c.end || ""; $("#cyDErr").textContent = "";
+  const del = $("#cyDel"); del.textContent = "삭제"; delete del.dataset.armed;
+  $("#cyDlg").showModal();
+}
+async function cySaveEdit(ev) {
+  ev.preventDefault();
+  const s = $("#cyS").value, e = $("#cyE").value, today = ymd(new Date());
+  if (!s) return; if (s > today || (e && e > today)) { $("#cyDErr").textContent = "앞으로의 날짜는 넣을 수 없어요."; return; }
+  if (e && e < s) { $("#cyDErr").textContent = "끝난 날이 시작한 날보다 앞서요."; return; }
+  if (e && dayDiff(s, e) > 14) { $("#cyDErr").textContent = "생리 기간은 15일을 넘을 수 없어요."; return; }
+  try { await S.store.updateCycle(CY.editing.id, { start: s, end: e || "" }); $("#cyDlg").close(); }
+  catch (er) { console.error(er); $("#cyDErr").textContent = "저장하지 못했어요."; }
+}
+// 알림 서버가 읽을 예측 요약을 달력방 설정에 맞춰 둬요 (바뀐 경우에만 저장)
+const stable = o => JSON.stringify(Object.keys(o || {}).sort().map(k => [k, o[k]]));
+function syncCyNoti() {
+  if (!CY.loaded || !S.started || !S.store?.saveSettings) return;
+  const st = cyOn() ? cycleCalc() : null;
+  const want = st && st.next ? { on: true, next: st.next, len: st.len, before: Number(S.settings.cyBefore ?? 2), ovul: S.settings.cyOvul !== false, to: S.settings.cyTo || "all", owner: S.settings.cycleOwner || "" } : { on: false };
+  clearTimeout(CY.t);
+  if (stable(want) === stable(S.settings.cyNoti || { on: false })) return;
+  CY.t = setTimeout(() => S.store.saveSettings({ cyNoti: want }).catch(() => {}), 1500);
+}
+
 /* ---------- 탭 ---------- */
 function go(tab) {
-  ["cal", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
+  ["cal", "cycle", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
   document.querySelectorAll(".tabs button").forEach(b => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   window.scrollTo(0, 0);
   if (tab === "baby") requestAnimationFrame(drawChart);
+  if (tab === "cycle") renderCycle();
 }
 
 
@@ -669,11 +829,13 @@ function onDataError(e) {
 function startData() {
   if (S.started) return; S.started = true;
   S.events = []; S.logs = []; S.settings = {}; CH.remote = {};
-  S.unsubs.push(S.store.onRoom(r => { S.room = r; renderRoomBox(); renderRoomSel(); renderCal(); renderBaby(); }, onDataError));
+  S.unsubs.push(S.store.onRoom(r => { S.room = r; renderRoomBox(); renderRoomSel(); renderCal(); renderBaby(); renderCycle(); }, onDataError));
   let loaded = false;
   const timer = setTimeout(() => { if (!loaded && S.store.mode === "firebase") notice("서버에 연결하는 중이에요. 인터넷 연결을 확인해 주세요."); }, 10000);
   S.unsubs.push(S.store.onEvents(list => { loaded = true; clearTimeout(timer); if (S.store.mode === "firebase") notice(""); S.events = list; renderCal(); }, onDataError));
-  S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderCal(); renderBaby(); }, onDataError));
+  S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderCal(); renderBaby(); renderCycle(); syncCyNoti(); }, onDataError));
+  CY.loaded = false; S.cycles = [];
+  if (S.store.onCycles) S.unsubs.push(S.store.onCycles(list => { S.cycles = list; CY.loaded = true; renderCal(); renderCycle(); syncCyNoti(); }, onDataError));
   S.unsubs.push(S.store.onLogs(`${addDays(ymd(new Date()), -30)}T00:00`, list => { S.logs = list; renderBaby(); }, onDataError));
   if (S.store.mode === "demo") notice("미리보기 모드예요. 지금은 이 기기에만 저장되고, Firebase를 연결하면 초대한 사람과 함께 써요.");
 }
@@ -716,6 +878,25 @@ function bind() {
     if (dl) { if (dl.dataset.armed) { CH.remote = {}; S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); } else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
   });
   $("#addEv").addEventListener("click", () => openEv(null));
+  $("#cyEmpty").addEventListener("submit", cyStart);
+  $("#cyBtn").addEventListener("click", cyAction);
+  $("#cyDate").addEventListener("change", () => { CY.dateTouched = true; $("#cyErr").textContent = ""; });
+  $("#cySet").addEventListener("submit", cySaveSet);
+  $("#cyList").addEventListener("click", e => { const it = e.target.closest("[data-cy]"); if (it) openCy(it.dataset.cy); });
+  $("#cyForm").addEventListener("submit", cySaveEdit);
+  $("#cyCancel").addEventListener("click", () => $("#cyDlg").close());
+  $("#cyDel").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; }
+    try { await S.store.deleteCycle(CY.editing.id); $("#cyDlg").close(); } catch { $("#cyDErr").textContent = "삭제하지 못했어요."; }
+  });
+  $("#cyOff").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "한 번 더 누르면 꺼져요 (기록은 남아요)"; return; }
+    delete b.dataset.armed; b.textContent = "주기 기능 끄기";
+    await S.store.saveSettings({ cycleOn: false }).catch(() => {});
+    go("cycle");
+  });
   $("#evForm").addEventListener("submit", saveEv);
   $("#lunarOn").addEventListener("change", e => setLunar(e.target.checked));
   $("#evRepeat").addEventListener("change", lunarHint); $("#evDate").addEventListener("change", lunarHint);

@@ -1,8 +1,8 @@
 // 미리보기 저장소: Firebase 설정 전, 이 기기 안에만 저장합니다.
 const KEY = "uri-demo-v1";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-let state = Object.assign({ events: [], logs: [], settings: {} }, load());
-const subs = { events: new Set(), logs: new Set(), settings: new Set() };
+let state = Object.assign({ events: [], logs: [], settings: {}, cycles: [] }, load());
+const subs = { events: new Set(), logs: new Set(), settings: new Set(), cycles: new Set() };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 const emit = k => { save(); subs[k].forEach(f => f()); };
 const id = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -42,6 +42,10 @@ export async function createStore() {
       subs.logs.add(f); f(); return () => subs.logs.delete(f);
     },
     async queryLogs(since) { return state.logs.filter(l => l.at >= since).sort((a, b) => a.at.localeCompare(b.at)); },
+    onCycles(cb) { const f = () => cb(state.cycles.slice()); subs.cycles.add(f); f(); return () => subs.cycles.delete(f); },
+    async addCycle(c) { state.cycles.push({ id: id(), ...c, ...stamp() }); emit("cycles"); },
+    async updateCycle(i, c) { state.cycles = state.cycles.map(x => x.id === i ? { ...x, ...c, ...stamp() } : x); emit("cycles"); },
+    async deleteCycle(i) { state.cycles = state.cycles.filter(x => x.id !== i); emit("cycles"); },
     async addLog(l) { state.logs.push({ id: id(), ...l, ...stamp() }); emit("logs"); },
     async deleteLog(i) { state.logs = state.logs.filter(x => x.id !== i); emit("logs"); }
   };

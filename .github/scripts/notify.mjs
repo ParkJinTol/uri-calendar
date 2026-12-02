@@ -109,6 +109,29 @@ const migrated = (await db.doc("meta/migrated").get()).exists; reads++;
 const roomsCache = fullSync ? {} : (cache.rooms || {});
 const syncFrom = Timestamp.fromMillis(Math.max(0, (cache.syncedAt || 0) - 2 * MIN));   // 2분 겹치게 읽어 놓치는 일 방지
 const groups = [];   // { roomId, events, members: Set|null, names }
+const cyDue = [];    // 주기 알림 (달력방 문서에 저장된 예측 요약만 보고 정해요 — 추가로 읽는 문서 없음)
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+const addD = (day, n) => kstDate(startMs(day, "12:00") + n * DAY);
+const dDiff = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
+const mdw = day => { const d = parse(day); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${WD[d.getUTCDay()]})`; };
+function cycleAlerts(roomId, settings, members) {
+  const cy = settings?.cyNoti;
+  if (!cy || !cy.on || !/^\d{4}-\d{2}-\d{2}$/.test(cy.next || "") || !(cy.len >= 15 && cy.len <= 60)) return;
+  const today = kstDate(now);
+  let n = cy.next; for (let i = 0; i < 60 && dDiff(n, today) > 7; i++) n = addD(n, cy.len);   // 기록이 끊겨도 다음 주기로 이어서 알려요
+  const to = cy.to === "owner" && cy.owner ? new Set([String(cy.owner).toLowerCase()]) : members;
+  for (const s of [n, addD(n, cy.len)]) {
+    const list = [];
+    if (Number.isInteger(cy.before) && cy.before >= 0 && cy.before <= 14)
+      list.push({ day: addD(s, -cy.before), k: "p", body: cy.before === 0 ? `🌸 오늘은 생리 예정일이에요 (${mdw(s)})` : `🌸 생리 예정일이 ${cy.before}일 남았어요 (${mdw(s)})` });
+    if (cy.ovul) {
+      const ov = addD(s, -14);
+      list.push({ day: addD(ov, -5), k: "f", body: `🌱 오늘부터 가임기예요 (배란 예정 ${mdw(ov)})` });
+      list.push({ day: ov, k: "o", body: "🌱 오늘은 배란 예정일이에요" });
+    }
+    for (const a of list) { const t = startMs(a.day, "09:00"); if (t > from && t <= now) cyDue.push({ title: "주기 알림", body: a.body, tag: `cy-${roomId}-${a.day}-${a.k}`, members: to }); }
+  }
+}
 const newIds = new Set();   // 이번에 새로 들어오거나 바뀐 일정
 for (const room of roomsSnap.docs) {
   const members = new Set((room.get("members") || []).map(m => String(m).toLowerCase()));
@@ -119,6 +142,7 @@ for (const room of roomsSnap.docs) {
   for (const d of snap.docs) { map[d.id] = slim(d.id, d.data()); newIds.add(d.id); changedDocs++; }
   roomsCache[room.id] = map;
   groups.push({ roomId: room.id, events: Object.values(map), members, names: room.get("names") || {}, nicks: room.get("nicks") || {} });
+  cycleAlerts(room.id, room.get("settings"), members);
 }
 for (const k of Object.keys(roomsCache)) if (!roomsSnap.docs.some(r => r.id === k)) delete roomsCache[k];   // 없어진 달력방
 // 예전 구조를 아직 옮기기 전이면 예전 일정도 (예전처럼 모든 폰에) 보내요
@@ -160,6 +184,7 @@ for (const g of groups) for (const e of g.events) {
   }
 }
 
+due.push(...cyDue);
 // 요약본에 남아 있지만 그사이 지워진 일정이면 알림을 보내지 않아요 (보내기 직전에 한 번 확인)
 for (const n of due) if (n.check) { reads++; if (!(await db.doc(n.check).get()).exists) n.skip = true; }
 let sent = 0, removed = 0;
@@ -194,4 +219,4 @@ if (due.some(n => !n.skip)) {
   }
 }
 await metaRef.set({ lastRun: now }, { merge: true });
-console.log(`checked ${checked} events in ${groups.length} groups (${fullSync ? "full" : "changes " + changedDocs}), reads ~${reads + 3}, due ${due.length} (new ${added}), sent ${sent}, removed devices ${removed}`);
+console.log(`checked ${checked} events in ${groups.length} groups (${fullSync ? "full" : "changes " + changedDocs}), reads ~${reads + 3}, due ${due.length} (new ${added}, cycle ${cyDue.length}), sent ${sent}, removed devices ${removed}`);

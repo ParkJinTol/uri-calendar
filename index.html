@@ -64,6 +64,53 @@
       <ul class="list" id="upList"></ul>
     </section>
 
+    <section id="tab-cycle" class="tab" hidden>
+      <form id="cyEmpty" class="form" hidden>
+        <h2>주기 기록</h2>
+        <p class="m" style="margin:0;color:var(--muted)">생리 시작일을 기록하면 다음 예정일, 가임기, 배란 예정일을 달력에 보여 주고 미리 알려 드려요. 이 달력방 멤버가 함께 봐요.</p>
+        <label>누구의 주기인가요<select id="cyOwner"></select></label>
+        <label>가장 최근 생리 시작일 (선택)<input id="cyFirst" type="date"></label>
+        <div class="row2">
+          <label>평균 주기 (일)<input id="cyLen0" type="number" inputmode="numeric" min="15" max="60" placeholder="28"></label>
+          <label>생리 기간 (일)<input id="cyPlen0" type="number" inputmode="numeric" min="1" max="14" placeholder="5"></label>
+        </div>
+        <button class="btn big" type="submit">주기 기록 시작하기</button>
+        <p class="err" id="cyErr0" role="alert"></p>
+      </form>
+      <div id="cyMain" hidden>
+        <div class="cy-card">
+          <div class="cy-who" id="cyWho"></div>
+          <div class="cy-big" id="cyBig"></div>
+          <div class="cy-sub" id="cySub"></div>
+          <div class="cy-more" id="cyMore"></div>
+        </div>
+        <div class="cy-act">
+          <input id="cyDate" type="date" aria-label="기록할 날짜">
+          <button class="btn" type="button" id="cyBtn"></button>
+        </div>
+        <p class="err" id="cyErr" role="alert"></p>
+        <div class="cy-legend"><span><i class="k p"></i>생리</span><span><i class="k pp"></i>생리 예정</span><span><i class="k f"></i>가임기</span><span><i class="k o"></i>배란 예정</span></div>
+        <h3 class="sub">지난 기록</h3>
+        <ul class="list" id="cyList"></ul>
+        <form id="cySet" class="form" style="margin-top:24px">
+          <h2>주기 설정</h2>
+          <p class="m" id="cyAuto" style="margin:0;color:var(--muted)"></p>
+          <div class="row2">
+            <label>평균 주기 (일)<input id="cyLen" type="number" inputmode="numeric" min="15" max="60" placeholder="28"></label>
+            <label>생리 기간 (일)<input id="cyPlen" type="number" inputmode="numeric" min="1" max="14" placeholder="5"></label>
+          </div>
+          <label>생리 예정 알림<select id="cyBefore"><option value="-1">받지 않기</option><option value="0">예정일 아침</option><option value="1">1일 전</option><option value="2">2일 전</option><option value="3">3일 전</option><option value="5">5일 전</option><option value="7">7일 전</option></select></label>
+          <label class="allday"><input id="cyOvul" type="checkbox"> 가임기 시작·배란 예정일 알림</label>
+          <label>알림 받을 사람<select id="cyTo"><option value="all">달력방 모두</option><option value="owner">주기 주인만</option></select></label>
+          <label>누구의 주기인가요<select id="cyOwner2"></select></label>
+          <button class="btn big" type="submit">저장하기</button>
+          <p class="ok" id="cySetOk" role="status"></p>
+          <p class="hint">알림은 그날 오전 9시쯤 와요. 폰에서 알림을 켜 두어야 받을 수 있어요(설정 탭). 예측은 지난 기록으로 계산한 참고용이라, 피임이나 임신 계획은 꼭 의료진과 상담해 주세요.</p>
+          <button class="text-btn danger" type="button" id="cyOff">주기 기능 끄기</button>
+        </form>
+      </div>
+    </section>
+
     <section id="tab-baby" class="tab" hidden>
       <div id="babyEmpty" class="empty" hidden>
         <p><b>아기 정보를 넣으면 육아 기록을 시작할 수 있어요.</b></p>
@@ -156,6 +203,7 @@
 
   <nav class="tabs" aria-label="탭">
     <button type="button" data-tab="cal" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>달력</button>
+    <button type="button" data-tab="cycle"><svg viewBox="0 0 24 24"><path d="M12 3c3.5 4.6 6 8 6 11a6 6 0 0 1-12 0c0-3 2.5-6.4 6-11z"/></svg>주기</button>
     <button type="button" data-tab="baby"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M5 21c1-4 4-6 7-6s6 2 7 6"/></svg>육아</button>
     <button type="button" data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>설정</button>
   </nav>
@@ -209,6 +257,23 @@
     <label id="logAmtWrap">양<input id="logAmt" maxlength="20" placeholder="120ml"></label>
     <label>메모<textarea id="logNote" maxlength="200"></textarea></label>
     <div class="actions"><span class="spacer"></span><button class="text-btn" type="button" id="logCancel">취소</button><button class="btn" type="submit">기록하기</button></div>
+  </form>
+</dialog>
+
+<dialog id="cyDlg">
+  <form id="cyForm" method="dialog" class="form">
+    <h2>주기 기록 고치기</h2>
+    <div class="row2">
+      <label>시작한 날<input id="cyS" type="date" required></label>
+      <label>끝난 날 (선택)<input id="cyE" type="date"></label>
+    </div>
+    <p class="err" id="cyDErr" role="alert"></p>
+    <div class="actions">
+      <button class="text-btn danger" id="cyDel" type="button">삭제</button>
+      <span class="spacer"></span>
+      <button class="text-btn" type="button" id="cyCancel">취소</button>
+      <button class="btn" type="submit">저장</button>
+    </div>
   </form>
 </dialog>
 
