@@ -144,6 +144,7 @@
           <button type="button" data-theme-set="light">밝게</button>
           <button type="button" data-theme-set="dark">어둡게</button>
         </div>
+        <label class="allday" style="margin-top:12px"><input id="lunarOn" type="checkbox"> 달력에 음력 날짜 보기</label>
         <p class="m" style="color:var(--muted);font-size:14px;margin:0">자동은 폰의 다크 모드 설정을 따라가요. 이 폰에만 적용돼요.</p>
       </div>
       <div class="acct">
@@ -168,10 +169,14 @@
       <label>시작하는 날<input id="evDate" type="date" required></label>
       <label>끝나는 날 (선택)<input id="evEnd" type="date"></label>
     </div>
-    <label>시간 (선택)<input id="evTime" type="time"></label>
+    <div class="time-row">
+      <label class="allday"><input id="evAllDay" type="checkbox" checked> 종일</label>
+      <label class="time-in">시간<input id="evTime" type="time" disabled></label>
+    </div>
     <p class="hint">여행처럼 여러 날 이어지는 일정은 끝나는 날을 고르면 달력에 선으로 이어서 보여요.</p>
     <fieldset><legend>누구 일정</legend><div class="tags" id="evTags"></div></fieldset>
-    <label>반복<select id="evRepeat"><option value="none">반복 안 함</option><option value="weekly">매주</option><option value="monthly">매달</option><option value="yearly">매년 (생일·기념일)</option></select></label>
+    <label>반복<select id="evRepeat"><option value="none">반복 안 함</option><option value="weekly">매주</option><option value="monthly">매달</option><option value="yearly">매년 (생일·기념일)</option><option value="lunar">매년 음력 (음력 생일·제사)</option></select></label>
+    <p class="hint" id="lunarHint" hidden></p>
     <fieldset><legend>알림</legend>
       <div class="tags rem" id="evRem"></div>
       <div class="rem-custom">

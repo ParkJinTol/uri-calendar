@@ -21,7 +21,31 @@ const TAGS = () => [
   { k: "baby", c: "var(--t-baby)", l: S.settings.babyName || "아기" }
 ];
 const tagOf = k => TAGS().find(t => t.k === k) || TAGS()[0];
-const REPEAT = { none: "", weekly: "매주", monthly: "매달", yearly: "매년" };
+const REPEAT = { none: "", weekly: "매주", monthly: "매달", yearly: "매년", lunar: "매년 음력" };
+
+/* ---------- 음력 (브라우저에 들어 있는 한국 음력 달력 사용) ---------- */
+let LUNAR_FMT = null;
+try { LUNAR_FMT = new Intl.DateTimeFormat("ko-KR-u-ca-dangi", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" }); } catch {}
+const lunarCache = new Map();
+// "2026-12-02" → { m: 10, d: 24, leap: false } (지원하지 않는 브라우저면 null)
+function lunarOf(day) {
+  if (!LUNAR_FMT) return null;
+  if (lunarCache.has(day)) return lunarCache.get(day);
+  const [y, mo, d] = day.split("-").map(Number);
+  const parts = LUNAR_FMT.formatToParts(new Date(Date.UTC(y, mo - 1, d, 12)));
+  const mt = parts.find(p => p.type === "month")?.value || "";
+  const r = { m: parseInt(mt.replace(/\D/g, ""), 10), d: parseInt(parts.find(p => p.type === "day")?.value, 10), leap: /윤/.test(mt) };
+  lunarCache.set(day, r); return r;
+}
+const lunarText = l => l ? `${l.leap ? "윤" : ""}${l.m}.${l.d}` : "";
+// 음력 매년 반복: 처음 날짜의 음력 월·일과 같은 날 (윤달은 평달로, 그해에 30일이 없으면 29일로)
+function lunarMatch(e, day) {
+  const a = lunarOf(e.date), b = lunarOf(day);
+  if (!a || !b || b.leap || b.m !== a.m) return false;
+  if (b.d === a.d) return true;
+  if (a.d === 30 && b.d === 29) { const n = lunarOf(addDays(day, 1)); return !!n && n.d === 1; }
+  return false;
+}
 
 // 그 날에 시작하는 회차가 있는지 (반복 규칙)
 function startsOn(e, day) {
@@ -29,6 +53,7 @@ function startsOn(e, day) {
   if (e.date === day) return true;
   const a = parse(e.date), b = parse(day);
   if (e.repeat === "weekly") return a.getDay() === b.getDay();
+  if (e.repeat === "lunar") return lunarMatch(e, day);
   // 31일·29일처럼 그 달에 없는 날짜는 그 달의 마지막 날로 맞춰요
   const lastDay = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
   const target = Math.min(a.getDate(), lastDay);
@@ -58,6 +83,7 @@ function renderCal() {
   const today = ymd(new Date());
   let h = DOW.map((d, i) => `<div class="dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}" role="columnheader">${d}</div>`).join("");
   const LANES = 3;   // 한 칸에 보여 줄 선(여러 날 일정)의 최대 줄 수
+  const showLunar = lunarOn() && !!LUNAR_FMT;
   for (let w = 0; w < 6; w++) {
     const days = [];
     for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); days.push({ d, k: ymd(d) }); }
@@ -84,7 +110,7 @@ function renderCal() {
       }
       const dots = [...new Set(single.map(e => e.tag))].slice(0, 4).map(t => `<span class="dot" style="background:${tagOf(t).c}"></span>`).join("");
       const cls = ["cell", d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
-      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}</span></button>`;
+      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}</span></button>`;
     }
   }
   $("#grid").innerHTML = h;
@@ -106,7 +132,8 @@ function evItem(e, day) {
   const range = span ? `${nice(e.date).replace(/ \(.\)$/, "")}~${nice(e.endDate).replace(/ \(.\)$/, "")}${e.repeat && e.repeat !== "none" ? " 기준" : ""}` : "";
   const when = day ? (day === ymd(new Date()) ? "오늘" : `${nice(day)}`) : (e.time || (span ? `${span + 1}일` : "종일"));
   const rem = Array.isArray(e.reminders) && e.reminders.length ? `알림 ${e.reminders.map(remLabel).join(", ")}` : "";
-  const extra = [range, day && e.time, REPEAT[e.repeat], t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
+  const rep = e.repeat === "lunar" && lunarOf(e.date) ? `매년 음력 ${lunarOf(e.date).m}월 ${lunarOf(e.date).d}일` : REPEAT[e.repeat];
+  const extra = [range, day && e.time, rep, t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
   return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
 }
 
@@ -135,6 +162,8 @@ function openEv(e) {
   $("#evDate").value = e?.date || S.sel;
   $("#evEnd").value = e?.endDate || "";
   $("#evTime").value = e?.time || "";
+  setAllDay(!e?.time);
+  lunarHint();
   $("#evRepeat").value = e?.repeat || "none";
   $("#evMemo").value = e?.memo || "";
   remSel = new Set(Array.isArray(e?.reminders) ? e.reminders.filter(n => Number.isFinite(n)) : []);
@@ -146,16 +175,30 @@ function openEv(e) {
   $("#evDlg").showModal();
   if (!e) $("#evName").focus();
 }
+// 음력 반복을 고르면 그 날짜가 음력 몇 월 며칠인지 알려 줘요
+function lunarHint() {
+  const el = $("#lunarHint"); const l = $("#evDate").value && lunarOf($("#evDate").value);
+  if ($("#evRepeat").value === "lunar" && l) { el.textContent = `음력 ${l.leap ? "윤" : ""}${l.m}월 ${l.d}일 — 해마다 이 음력 날짜에 맞춰 보여 줘요.${l.leap ? " (윤달은 다음 해부터 평달 같은 날로 보여요)" : ""}`; el.hidden = false; }
+  else el.hidden = true;
+}
+// 종일 체크: 켜면 시간 칸을 잠그고, 끄면 시간을 고를 수 있어요
+function setAllDay(on) {
+  $("#evAllDay").checked = on;
+  $("#evTime").disabled = on;
+  $(".time-in").classList.toggle("off", on);
+  if (!on && !$("#evTime").value) $("#evTime").value = "09:00";
+}
 async function saveEv(ev) {
   ev.preventDefault();
   const data = {
-    title: $("#evName").value.trim(), date: $("#evDate").value, endDate: $("#evEnd").value, time: $("#evTime").value,
+    title: $("#evName").value.trim(), date: $("#evDate").value, endDate: $("#evEnd").value, time: $("#evAllDay").checked ? "" : $("#evTime").value,
     repeat: $("#evRepeat").value, memo: $("#evMemo").value.trim(),
     tag: (document.querySelector("#evTags input:checked") || {}).value || "together",
     reminders: [...remSel].sort((a, b) => a - b)
   };
   if (!data.title) { $("#evErr").textContent = "무엇을 하는지 적어 주세요."; return; }
   if (!data.date) { $("#evErr").textContent = "날짜를 골라 주세요."; return; }
+  if (!$("#evAllDay").checked && !data.time) { $("#evErr").textContent = "시간을 고르거나 '종일'을 눌러 주세요."; return; }
   if (data.endDate && data.endDate < data.date) { $("#evErr").textContent = "끝나는 날은 시작하는 날과 같거나 뒤여야 해요."; return; }
   if (!data.endDate || data.endDate === data.date) data.endDate = "";   // 하루짜리 일정
   $("#evSave").disabled = true;
@@ -394,6 +437,8 @@ function renderHeader() {
 }
 
 /* ---------- 화면 모드 ---------- */
+function lunarOn() { try { return localStorage.getItem("uri-lunar") === "1"; } catch { return false; } }
+function setLunar(on) { try { on ? localStorage.setItem("uri-lunar", "1") : localStorage.removeItem("uri-lunar"); } catch {} $("#lunarOn").checked = on; renderCal(); }
 function themeNow() { try { return localStorage.getItem("uri-theme") || "auto"; } catch { return "auto"; } }
 function applyTheme(mode) {
   const root = document.documentElement;
@@ -586,6 +631,9 @@ function bind() {
   });
   $("#addEv").addEventListener("click", () => openEv(null));
   $("#evForm").addEventListener("submit", saveEv);
+  $("#lunarOn").addEventListener("change", e => setLunar(e.target.checked));
+  $("#evRepeat").addEventListener("change", lunarHint); $("#evDate").addEventListener("change", lunarHint);
+  $("#evAllDay").addEventListener("change", e => { setAllDay(e.target.checked); if (!e.target.checked) $("#evTime").focus(); });
   $("#evCancel").addEventListener("click", () => $("#evDlg").close());
   $("#evDel").addEventListener("click", delEv);
   $("#logForm").addEventListener("submit", saveLog);
@@ -614,7 +662,7 @@ function bind() {
 
 async function main() {
   bind();
-  applyTheme(themeNow());
+  applyTheme(themeNow()); $("#lunarOn").checked = lunarOn();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(themeNow()));
   try {
     if (firebaseConfig) { const m = await import("./store-firebase.js"); S.store = await m.createStore(firebaseConfig); }

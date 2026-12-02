@@ -88,6 +88,11 @@ label{display:grid;gap:6px;font-weight:600;font-size:15px}
 input,select,textarea{width:100%;min-height:48px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;font-size:16px;font-weight:400}
 textarea{min-height:80px;resize:vertical}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.time-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:end}
+.allday{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:8px;min-height:48px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:700;cursor:pointer;white-space:nowrap}
+.allday input{width:20px;height:20px;margin:0;accent-color:var(--cover)}
+.allday:has(input:checked){border-color:var(--cover);box-shadow:inset 0 0 0 1px var(--cover)}
+.time-in.off{opacity:.45}
 fieldset{border:0;padding:0;margin:0}
 legend{font-weight:600;font-size:15px;margin-bottom:6px}
 .tags{display:flex;flex-wrap:wrap;gap:8px}
@@ -179,3 +184,7 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .members .who small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .members .rm{border:0;background:none;color:var(--muted);font-size:20px;width:36px;height:36px;border-radius:10px;cursor:pointer}
 .text-btn.danger{color:#d64545}
+
+/* 음력 날짜 (작게) */
+.cell .lu{font-size:10px;line-height:1;color:var(--muted);margin-top:-2px}
+.cell .lu1{color:var(--cover);font-weight:700}

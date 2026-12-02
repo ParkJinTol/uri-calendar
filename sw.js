@@ -1,6 +1,6 @@
 // 앱 화면 파일을 저장해 두어 인터넷이 약해도 빨리 열리게 합니다.
 // 앱을 고친 뒤에는 VERSION 숫자를 올려 주세요.
-const VERSION = "uri-v8";
+const VERSION = "uri-v10";
 const SHELL = ["./", "index.html", "style.css", "app.js", "store-firebase.js", "store-demo.js", "firebase-config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 // 일정 알림(푸시) 받기: 앱이 꺼져 있어도 알림을 띄워요

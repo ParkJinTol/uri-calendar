@@ -38,12 +38,23 @@ const startMs = (date, time) => {
   return Date.UTC(y, m - 1, d, hh, mm) - KST;
 };
 const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+// 음력 (앱과 같은 규칙: 윤달은 평달로, 30일이 없는 해는 29일로)
+const LUNAR = new Intl.DateTimeFormat("ko-KR-u-ca-dangi", { month: "numeric", day: "numeric", timeZone: "UTC" });
+const lunarOf = day => { const [y, m, d] = day.split("-").map(Number); const p = LUNAR.formatToParts(new Date(Date.UTC(y, m - 1, d, 12))); const mt = p.find(x => x.type === "month").value; return { m: parseInt(mt.replace(/\D/g, ""), 10), d: parseInt(p.find(x => x.type === "day").value, 10), leap: /윤/.test(mt) }; };
+const nextDay = day => kstDate(Date.UTC(...day.split("-").map((v, i) => i === 1 ? v - 1 : +v)) - KST + DAY + 12 * 3600e3);
+function lunarMatch(e, day) {
+  const a = lunarOf(e.date), b = lunarOf(day);
+  if (b.leap || b.m !== a.m) return false;
+  if (b.d === a.d) return true;
+  return a.d === 30 && b.d === 29 && lunarOf(nextDay(day)).d === 1;
+}
 // 앱과 같은 반복 규칙 (그 달에 없는 날짜는 마지막 날로)
 function occursOn(e, day) {
   if (!e.date || day < e.date) return false;
   if (e.date === day) return true;
   const a = parse(e.date), b = parse(day);
   if (e.repeat === "weekly") return a.getUTCDay() === b.getUTCDay();
+  if (e.repeat === "lunar") return lunarMatch(e, day);
   const last = new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth() + 1, 0)).getUTCDate();
   const t = Math.min(a.getUTCDate(), last);
   if (e.repeat === "monthly") return t === b.getUTCDate();
@@ -95,7 +106,7 @@ const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 function dateText(e) {
   const [y, m, d] = e.date.split("-").map(Number);
   const w = WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  const rep = { weekly: " · 매주", monthly: " · 매월", yearly: " · 매년" }[e.repeat] || "";
+  const rep = { weekly: " · 매주", monthly: " · 매월", yearly: " · 매년", lunar: " · 매년 음력" }[e.repeat] || "";
   let range = "";
   if (e.endDate && e.endDate > e.date) {   // 여러 날 일정
     const [, m2, d2] = e.endDate.split("-").map(Number);
