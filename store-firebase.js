@@ -1,5 +1,5 @@
 // Firebase 저장소: 달력방(rooms)마다 초대된 이메일만 같은 데이터를 실시간으로 봅니다.
-// rooms/{방}            : name, owner, members(이메일 목록, 소문자), names{이메일: 이름}, settings{...}
+// rooms/{방}            : name, owner, members(이메일 목록, 소문자), names{이메일: 구글 이름}, nicks{이메일: 직접 정한 닉네임}, settings{...}
 // rooms/{방}/events     : 일정
 // rooms/{방}/babylogs   : 육아 기록
 // 예전 구조(events, babylogs, meta/settings)는 처음 한 번 '우리 집' 방으로 옮겨요.
@@ -70,6 +70,8 @@ export async function createStore(config) {
     invite: email => F.updateDoc(roomDoc, { members: F.arrayUnion(cleanEmail(email)) }),
     removeMember: email => F.updateDoc(roomDoc, { members: F.arrayRemove(cleanEmail(email)) }),
     renameRoom: name => F.updateDoc(roomDoc, { name }),
+    // 멤버 닉네임 (달력방 안에서 보이는 이름). 비우면 구글 이름으로 돌아가요
+    setNick: (email, nick) => F.updateDoc(roomDoc, new F.FieldPath("nicks", String(email).toLowerCase()), nick ? nick.slice(0, 20) : F.deleteField()),
     myEmail,
 
     /* ----- 예전 데이터 옮기기 (한 번만) ----- */

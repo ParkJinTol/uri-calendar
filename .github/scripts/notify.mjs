@@ -118,7 +118,7 @@ for (const room of roomsSnap.docs) {
   if (fullSync) for (const k of Object.keys(map)) delete map[k];
   for (const d of snap.docs) { map[d.id] = slim(d.id, d.data()); newIds.add(d.id); changedDocs++; }
   roomsCache[room.id] = map;
-  groups.push({ roomId: room.id, events: Object.values(map), members, names: room.get("names") || {} });
+  groups.push({ roomId: room.id, events: Object.values(map), members, names: room.get("names") || {}, nicks: room.get("nicks") || {} });
 }
 for (const k of Object.keys(roomsCache)) if (!roomsSnap.docs.some(r => r.id === k)) delete roomsCache[k];   // 없어진 달력방
 // 예전 구조를 아직 옮기기 전이면 예전 일정도 (예전처럼 모든 폰에) 보내요
@@ -148,7 +148,7 @@ for (const g of groups) for (const e of g.events) {
   const created = typeof e.createdAt === "number" ? e.createdAt : ms(e.createdAt);
   if (g.members && created > from && created <= now && e.date) {
     const by = String(e.byEmail || "").toLowerCase();
-    const who = e.byName || g.names[by] || "상대방";
+    const who = (g.nicks || {})[by] || e.byName || g.names[by] || "상대방";   // 달력방에서 정한 닉네임을 먼저 써요
     due.push({ title: `${who}님이 일정을 추가했어요`, body: `${dateText(e)} · ${e.title || "일정"}`, tag: `add-${e.id}`, members: g.members, skipUid: e.byUid || "", skipEmail: by });
     added++;
   }

@@ -138,7 +138,7 @@ function evItem(e, day) {
   const rem = Array.isArray(e.reminders) && e.reminders.length ? `알림 ${e.reminders.map(remLabel).join(", ")}` : "";
   const lu = lunarOf(e.date);
   const rep = e.repeat === "lunar" && lu ? `매년 음력 ${lu.m}월 ${lu.d}일` : e.repeat === "lunarMonthly" && lu ? `매달 음력 ${lu.d}일` : REPEAT[e.repeat];
-  const extra = [range, day && timeText(e), rep, t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
+  const extra = [range, day && timeText(e), rep, t.l, rem, (e.byEmail || e.byName) && `${nameOf(e.byEmail, e.byEmail ? "" : e.byName) || e.byName} 작성`].filter(Boolean).join(" · ");
   return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
 }
 
@@ -542,15 +542,40 @@ function renderRoomSel() {
   $("#title").textContent = cur?.name || "우리 달력";
   document.title = cur?.name ? `${cur.name} · 우리 달력` : "우리 달력";
 }
+// 달력방에서 보이는 이름: 직접 정한 닉네임 → 구글 이름 → 이메일
+function nameOf(email, fallback) {
+  const r = S.room || {}, k = String(email || "").toLowerCase();
+  return (r.nicks || {})[k] || fallback || (r.names || {})[k] || k;
+}
 function renderRoomBox() {
   const r = S.room; if (!r) return;
   if (document.activeElement !== $("#roomName")) $("#roomName").value = r.name || "";
   const me = S.store.myEmail?.() || "";
-  const names = r.names || {};
+  const names = r.names || {}, nicks = r.nicks || {};
+  if ($("#memberList").querySelector(".nick-edit")) return;   // 닉네임을 고치는 중이면 다시 그리지 않아요
   $("#memberList").innerHTML = (r.members || []).map(m => {
     const joined = !!names[m];
-    return `<li><span class="who"><b>${esc(names[m] || m)}${m === me ? " (나)" : ""}</b><small>${esc(m)}${joined ? "" : " · 아직 로그인 전"}</small></span>${m === me ? "" : `<button type="button" class="rm" data-rm="${esc(m)}" aria-label="${esc(m)} 내보내기">×</button>`}</li>`;
+    const shown = nicks[m] || names[m] || m;
+    const sub = [m, nicks[m] && names[m] && names[m] !== nicks[m] ? `구글 이름 ${names[m]}` : "", joined ? "" : "아직 로그인 전"].filter(Boolean).join(" · ");
+    return `<li data-mail="${esc(m)}"><span class="who"><b>${esc(shown)}${m === me ? " (나)" : ""}</b><small>${esc(sub)}</small></span>` +
+      `<button type="button" class="nick-btn" data-nick="${esc(m)}" aria-label="${esc(shown)} 닉네임 바꾸기">✎</button>` +
+      (m === me ? "" : `<button type="button" class="rm" data-rm="${esc(m)}" aria-label="${esc(m)} 내보내기">×</button>`) + `</li>`;
   }).join("");
+}
+function startNickEdit(email) {
+  const li = $("#memberList").querySelector(`li[data-mail="${CSS.escape(email)}"]`); if (!li) return;
+  const cur = (S.room?.nicks || {})[email] || (S.room?.names || {})[email] || "";
+  li.innerHTML = `<form class="nick-edit"><input maxlength="20" value="${esc(cur)}" aria-label="닉네임" placeholder="닉네임 (비우면 구글 이름)"><button class="btn" type="submit">저장</button><button class="text-btn" type="button" data-cancel>취소</button></form>`;
+  const f = li.querySelector("form"), inp = f.querySelector("input");
+  inp.focus(); inp.select();
+  f.querySelector("[data-cancel]").onclick = () => { li.querySelector("form").remove(); renderRoomBox(); };
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const v = inp.value.trim();
+    try { await S.store.setNick(email, v); $("#roomOk").textContent = v ? "닉네임을 바꿨어요." : "구글 이름으로 되돌렸어요."; }
+    catch (e) { console.error(e); $("#roomOk").textContent = "닉네임을 바꾸지 못했어요."; }
+    f.remove(); renderRoomBox(); renderCal();
+  };
 }
 function showSetup(mode) {
   S.setupMode = mode;
@@ -607,6 +632,7 @@ function bindRooms() {
     catch (e) { console.error(e); $("#roomOk").textContent = "초대하지 못했어요. 다시 시도해 주세요."; }
   });
   $("#memberList").addEventListener("click", async e => {
+    const nb = e.target.closest("[data-nick]"); if (nb) { startNickEdit(nb.dataset.nick); return; }
     const b = e.target.closest("[data-rm]"); if (!b) return;
     if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "확인"; b.style.fontSize = "13px"; b.style.width = "auto"; return; }
     try { await S.store.removeMember(b.dataset.rm); $("#roomOk").textContent = "내보냈어요. 이제 그 이메일로는 이 달력방을 볼 수 없어요."; }

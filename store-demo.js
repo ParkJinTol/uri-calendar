@@ -9,6 +9,8 @@ const id = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(3
 const me = { uid: "demo", name: "나 (미리보기)", email: "" };
 const stamp = () => ({ byUid: me.uid, byName: me.name });
 
+let demoRoomCb = null;
+let demoRoom = { id: "demo", name: "미리보기 달력", members: ["me@example.com", "wife@example.com"], names: { "me@example.com": "Park JinSeok", "wife@example.com": "Kim Jiyoung" }, nicks: {} };
 export async function createStore() {
   let signed = true;
   const authCbs = [];
@@ -22,8 +24,9 @@ export async function createStore() {
     onRooms(cb) { cb([{ id: "demo", name: "미리보기 달력", members: [], names: {} }]); return () => {}; },
     async createRoom() { return "demo"; },
     useRoom() {}, roomId: () => "demo",
-    onRoom(cb) { cb({ id: "demo", name: "미리보기 달력", members: [], names: {} }); return () => {}; },
-    async invite() {}, async removeMember() {}, async renameRoom() {}, myEmail: () => "",
+    onRoom(cb) { demoRoomCb = cb; cb(demoRoom); return () => {}; },
+    async invite() {}, async removeMember() {}, async renameRoom() {}, myEmail: () => "me@example.com",
+    async setNick(email, nick) { demoRoom = { ...demoRoom, nicks: { ...demoRoom.nicks, [email]: nick || undefined } }; if (!nick) delete demoRoom.nicks[email]; demoRoomCb && demoRoomCb(demoRoom); },
     async legacyInfo() { return null; }, async migrateLegacy() { return "demo"; },
 
     onEvents(cb) { const f = () => cb(state.events.slice()); subs.events.add(f); f(); return () => subs.events.delete(f); },
