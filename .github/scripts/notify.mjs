@@ -1,5 +1,5 @@
 // 우리 달력 일정 알림 보내기
-// GitHub Actions가 5분마다 실행해요. 지난 실행 이후 알림 시각이 된 일정을 찾아 등록된 폰에 보내요.
+// cron-job.org가 1분마다 GitHub Actions를 실행해요. 지난 실행 이후 알림 시각이 된 일정을 찾아 등록된 폰에 보내요.
 // 다른 멤버가 새로 등록한 일정도 같은 달력방의 나머지 멤버 폰에 "일정 추가" 알림으로 보내요.
 // 로그는 공개 저장소에서 누구나 볼 수 있으니 일정 내용은 절대 출력하지 않아요 (개수만 출력).
 // 키 없는 연결(Workload Identity)을 지원하는 구글 공식 라이브러리를 써요
@@ -90,16 +90,41 @@ const meta = (await metaRef.get()).data() || {};
 // 지난 실행 이후만 확인. 서버가 오래 멈췄다가 돌아와도 3시간 이전 알림은 보내지 않아요.
 const from = Math.max(meta.lastRun || now - 10 * MIN, now - 180 * MIN);
 
-// 달력방마다 일정을 확인하고, 그 방 멤버(이메일)의 폰에만 보내요
-const migrated = (await db.doc("meta/migrated").get()).exists;
-const groups = [];   // { events, members: Set|null }
-for (const room of (await db.collection("rooms").get()).docs) {
+/* ---------- 읽기 횟수 줄이기 ----------
+   1분마다 실행되므로 매번 모든 일정을 읽으면 Firebase 무료 한도(하루 5만 번)를 넘어요.
+   그래서 일정 요약본을 문서 하나(notifier/cache — 앱에서는 읽을 수 없는 곳)에 저장해 두고,
+   매번은 '지난번 이후 바뀐 일정'만 읽어서 요약본을 고쳐요. 1시간마다 한 번은 전부 다시 읽어요. */
+const { Timestamp } = await import("@google-cloud/firestore");
+const cacheRef = db.doc("notifier/cache");
+const cache = (await cacheRef.get()).data() || {};
+const HOUR = 60 * MIN;
+const fullSync = !cache.syncedAt || now - cache.syncedAt > HOUR || cache.v !== 2;
+const ms = v => (v?.toMillis ? v.toMillis() : 0);
+const slim = (id, d) => ({ id, title: d.title || "", date: d.date || "", endDate: d.endDate || "", time: d.time || "", timeEnd: d.timeEnd || "",
+  repeat: d.repeat || "none", reminders: Array.isArray(d.reminders) ? d.reminders : [], byUid: d.byUid || "", byEmail: d.byEmail || "", byName: d.byName || "",
+  createdAt: ms(d.createdAt) });
+let reads = 0, changedDocs = 0;
+const roomsSnap = await db.collection("rooms").get(); reads += Math.max(1, roomsSnap.size);
+const migrated = (await db.doc("meta/migrated").get()).exists; reads++;
+const roomsCache = fullSync ? {} : (cache.rooms || {});
+const syncFrom = Timestamp.fromMillis(Math.max(0, (cache.syncedAt || 0) - 2 * MIN));   // 2분 겹치게 읽어 놓치는 일 방지
+const groups = [];   // { roomId, events, members: Set|null, names }
+const newIds = new Set();   // 이번에 새로 들어오거나 바뀐 일정
+for (const room of roomsSnap.docs) {
   const members = new Set((room.get("members") || []).map(m => String(m).toLowerCase()));
-  const evs = (await room.ref.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() }));
-  groups.push({ events: evs, members, names: room.get("names") || {} });
+  const map = { ...(roomsCache[room.id] || {}) };
+  const q = fullSync ? room.ref.collection("events") : room.ref.collection("events").where("updatedAt", ">", syncFrom);
+  const snap = await q.get(); reads += Math.max(1, snap.size);
+  if (fullSync) for (const k of Object.keys(map)) delete map[k];
+  for (const d of snap.docs) { map[d.id] = slim(d.id, d.data()); newIds.add(d.id); changedDocs++; }
+  roomsCache[room.id] = map;
+  groups.push({ roomId: room.id, events: Object.values(map), members, names: room.get("names") || {} });
 }
+for (const k of Object.keys(roomsCache)) if (!roomsSnap.docs.some(r => r.id === k)) delete roomsCache[k];   // 없어진 달력방
 // 예전 구조를 아직 옮기기 전이면 예전 일정도 (예전처럼 모든 폰에) 보내요
-if (!migrated) groups.push({ events: (await db.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() })), members: null });
+if (!migrated) { const ls = await db.collection("events").get(); reads += Math.max(1, ls.size); groups.push({ events: ls.docs.map(d => slim(d.id, d.data())), members: null, legacy: true }); }
+if (fullSync || changedDocs) await cacheRef.set({ v: 2, syncedAt: now, rooms: roomsCache });
+else await cacheRef.set({ syncedAt: now }, { merge: true });
 
 const due = [];
 let checked = 0, added = 0;
@@ -120,7 +145,7 @@ function dateText(e) {
 for (const g of groups) for (const e of g.events) {
   checked++;
   // 다른 사람이 새로 등록한 일정 → 같은 달력방의 나머지 멤버에게 "일정 추가" 알림
-  const created = e.createdAt?.toMillis ? e.createdAt.toMillis() : 0;
+  const created = typeof e.createdAt === "number" ? e.createdAt : ms(e.createdAt);
   if (g.members && created > from && created <= now && e.date) {
     const by = String(e.byEmail || "").toLowerCase();
     const who = e.byName || g.names[by] || "상대방";
@@ -130,16 +155,20 @@ for (const g of groups) for (const e of g.events) {
   const rems = Array.isArray(e.reminders) ? e.reminders.filter(n => Number.isFinite(n) && n >= 0) : [];
   for (const r of rems) {
     for (const s of occurrencesBetween(e, from + r * MIN, now + r * MIN)) {
-      due.push({ title: e.title || "일정", body: whenText(s, !e.time), tag: `${e.id}-${s}-${r}`, members: g.members });
+      due.push({ title: e.title || "일정", body: whenText(s, !e.time), tag: `${e.id}-${s}-${r}`, members: g.members, check: g.roomId && !newIds.has(e.id) ? `rooms/${g.roomId}/events/${e.id}` : "" });
     }
   }
 }
 
+// 요약본에 남아 있지만 그사이 지워진 일정이면 알림을 보내지 않아요 (보내기 직전에 한 번 확인)
+for (const n of due) if (n.check) { reads++; if (!(await db.doc(n.check).get()).exists) n.skip = true; }
 let sent = 0, removed = 0;
-if (due.length) {
+if (due.some(n => !n.skip)) {
   const devices = (await db.collection("devices").get()).docs;
+  reads += Math.max(1, devices.length);
   const gone = new Set();
   for (const n of due) {
+    if (n.skip) continue;
     for (const dev of devices) {
       const token = dev.get("token");
       if (!token || gone.has(dev.id)) continue;
@@ -165,4 +194,4 @@ if (due.length) {
   }
 }
 await metaRef.set({ lastRun: now }, { merge: true });
-console.log(`checked ${checked} events in ${groups.length} groups, due ${due.length} (new ${added}), sent ${sent}, removed devices ${removed}`);
+console.log(`checked ${checked} events in ${groups.length} groups (${fullSync ? "full" : "changes " + changedDocs}), reads ~${reads + 3}, due ${due.length} (new ${added}), sent ${sent}, removed devices ${removed}`);
