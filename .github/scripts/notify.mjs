@@ -1,4 +1,4 @@
-// 우리 달력 일정 알림 보내기
+// 부부대공 일정 알림 보내기
 // cron-job.org가 1분마다 GitHub Actions를 실행해요. 지난 실행 이후 알림 시각이 된 일정을 찾아 등록된 폰에 보내요.
 // 다른 멤버가 새로 등록한 일정도 같은 달력방의 나머지 멤버 폰에 "일정 추가" 알림으로 보내요.
 // 로그는 공개 저장소에서 누구나 볼 수 있으니 일정 내용은 절대 출력하지 않아요 (개수만 출력).
@@ -152,7 +152,7 @@ for (const room of roomsSnap.docs) {
       if (!by || at > now) continue;
       const to = new Set((d.get("who") || []).map(x => String(x).toLowerCase()).filter(x => x !== by));
       const nick = (room.get("nicks") || {})[by] || (room.get("names") || {})[by] || "상대방";
-      cyDue.push({ title: "💌 피드백이 도착했어요", body: `${nick}님이 마음을 남겼어요. 우리 달력 주기 탭에서 확인해 보세요.`, tag: `fb-${d.id}-${at}`, members: to });
+      cyDue.push({ title: "💌 피드백이 도착했어요", body: `${nick}님이 마음을 남겼어요. 부부대공 주기 탭에서 확인해 보세요.`, tag: `fb-${d.id}-${at}`, members: to });
     }
   }
 }

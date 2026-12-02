@@ -486,7 +486,7 @@ function applyTheme(mode) {
 function notiSupported() { return "Notification" in window && "serviceWorker" in navigator && S.store?.enablePush; }
 function renderNoti() {
   const st = $("#notiStatus"), on = $("#notiOn"), test = $("#notiTest");
-  if (!notiSupported()) { st.textContent = S.store?.mode === "demo" ? "미리보기 모드에서는 알림을 쓸 수 없어요." : "이 브라우저는 알림을 지원하지 않아요. 설치한 우리 달력 앱이나 Chrome에서 열어 주세요."; on.hidden = true; test.hidden = true; return; }
+  if (!notiSupported()) { st.textContent = S.store?.mode === "demo" ? "미리보기 모드에서는 알림을 쓸 수 없어요." : "이 브라우저는 알림을 지원하지 않아요. 설치한 부부대공 앱이나 Chrome에서 열어 주세요."; on.hidden = true; test.hidden = true; return; }
   const p = Notification.permission;
   let saved = false; try { saved = localStorage.getItem("uri-push") === "1"; } catch {}
   if (p === "denied") { st.textContent = blockedHelp(); on.textContent = "허용했어요, 다시 연결하기"; on.hidden = false; test.hidden = true; return; }
@@ -499,8 +499,8 @@ function blockedHelp() {
   const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua);
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   if (ios && !standalone) return "아이폰은 사파리 탭에서는 알림을 받을 수 없어요. 공유 → '홈 화면에 추가'로 아이콘을 만든 뒤, 그 아이콘으로 열어서 다시 눌러 주세요.";
-  if (ios) return "알림이 막혀 있어요. 아이폰 설정 → 알림 → 우리 달력에서 '알림 허용'을 켠 뒤 다시 눌러 주세요.";
-  if (standalone) return "알림이 막혀 있어요. 폰 설정 → 애플리케이션 → 우리 달력 → 알림에서 '알림 허용'을 켠 뒤, 앱을 다시 열고 눌러 주세요.";
+  if (ios) return "알림이 막혀 있어요. 아이폰 설정 → 알림 → 부부대공에서 '알림 허용'을 켠 뒤 다시 눌러 주세요.";
+  if (standalone) return "알림이 막혀 있어요. 폰 설정 → 애플리케이션 → 부부대공 → 알림에서 '알림 허용'을 켠 뒤, 앱을 다시 열고 눌러 주세요.";
   return "알림이 막혀 있어요. 주소창 왼쪽 아이콘 → 권한 → 알림을 '허용'으로 바꾸고(또는 폰 설정 → 애플리케이션 → Chrome → 알림 켜기) 새로고침한 뒤 다시 눌러 주세요.";
 }
 async function enableNoti() {
@@ -521,7 +521,7 @@ async function enableNoti() {
   finally { on.disabled = false; }
 }
 async function testNoti() {
-  try { const reg = await navigator.serviceWorker.ready; await reg.showNotification("우리 달력", { body: "알림이 이렇게 보여요.", icon: "icons/icon-192.png", tag: "test" }); }
+  try { const reg = await navigator.serviceWorker.ready; await reg.showNotification("부부대공", { body: "알림이 이렇게 보여요.", icon: "icons/icon-192.png", tag: "test" }); }
   catch { $("#notiStatus").textContent = "시험 알림을 띄우지 못했어요."; }
 }
 
@@ -799,8 +799,10 @@ function renderRoomSel() {
   sel.hidden = S.rooms.length < 2;
   sel.innerHTML = S.rooms.map(r => `<option value="${esc(r.id)}" ${r.id === S.store.roomId?.() ? "selected" : ""}>${esc(r.name || "달력방")}</option>`).join("");
   const cur = S.rooms.find(r => r.id === S.store.roomId?.());
-  $("#title").textContent = cur?.name || "우리 달력";
-  document.title = cur?.name ? `${cur.name} · 우리 달력` : "우리 달력";
+  // 예전 기본 이름(우리 달력)으로 만든 달력방은 새 이름으로 한 번 바꿔요
+  if (cur?.name === "우리 달력" && S.store?.renameRoom && !S.renamedOnce) { S.renamedOnce = true; S.store.renameRoom("부부대공").catch(() => {}); }
+  $("#title").textContent = cur?.name === "우리 달력" ? "부부대공" : (cur?.name || "부부대공");
+  document.title = cur?.name && !["우리 달력", "부부대공"].includes(cur.name) ? `${cur.name} · 부부대공` : "부부대공";
 }
 // 달력방에서 보이는 이름: 직접 정한 닉네임 → 구글 이름 → 이메일
 // 작성자 표시: 이메일이 없는 예전 기록은 구글 이름으로 주인을 찾아서 바뀐 닉네임을 보여 줘요
@@ -851,18 +853,18 @@ function showSetup(mode) {
   $("#app").hidden = true; $("#login").hidden = true; $("#setup").hidden = false;
   $("#setupErr").textContent = "";
   if (mode === "migrate") {
-    $("#setupTitle").textContent = "우리 달력이 새로워졌어요";
+    $("#setupTitle").textContent = "부부대공이 새로워졌어요";
     $("#setupText").textContent = "이제 달력방에 초대한 사람만 일정을 볼 수 있어요. 지금까지의 일정과 육아 기록은 새 달력방으로 그대로 옮겨져요. 같이 쓰던 분의 이메일을 넣어 주세요.";
     $("#setupName").value = "우리 집"; $("#setupGo").textContent = "옮기고 시작하기";
   } else {
     $("#setupTitle").textContent = "달력방 만들기";
     $("#setupText").textContent = `${u?.name || ""}님, 아직 들어간 달력방이 없어요. 새로 만들거나, 초대받은 경우엔 초대한 분에게 이메일(${u?.email || ""})을 알려 주세요.`;
-    $("#setupName").value = $("#setupName").value || "우리 달력"; $("#setupGo").textContent = "달력방 만들기";
+    $("#setupName").value = $("#setupName").value || "부부대공"; $("#setupGo").textContent = "달력방 만들기";
   }
 }
 async function submitSetup(ev) {
   ev.preventDefault();
-  const name = $("#setupName").value.trim() || "우리 달력";
+  const name = $("#setupName").value.trim() || "부부대공";
   const emails = splitEmails($("#setupEmails").value);
   const bad = emails.find(e => !emailOk(e));
   if (bad) { $("#setupErr").textContent = `이메일을 다시 확인해 주세요: ${bad}`; return; }

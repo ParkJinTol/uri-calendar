@@ -58,7 +58,7 @@ export async function createStore(config) {
     },
     async createRoom(name, emails = []) {
       const members = [...new Set([myEmail(), ...emails.map(cleanEmail)].filter(Boolean))];
-      const r = await F.addDoc(roomsCol, { name: name || "우리 달력", owner: current.uid, ownerEmail: myEmail(), members, names: { [myEmail()]: current.name || myEmail() }, settings: {}, createdAt: F.serverTimestamp() });
+      const r = await F.addDoc(roomsCol, { name: name || "부부대공", owner: current.uid, ownerEmail: myEmail(), members, names: { [myEmail()]: current.name || myEmail() }, settings: {}, createdAt: F.serverTimestamp() });
       return r.id;
     },
     useRoom(id) {
