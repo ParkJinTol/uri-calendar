@@ -480,10 +480,19 @@ function renderNoti() {
   if (!notiSupported()) { st.textContent = S.store?.mode === "demo" ? "미리보기 모드에서는 알림을 쓸 수 없어요." : "이 브라우저는 알림을 지원하지 않아요. 설치한 우리 달력 앱이나 Chrome에서 열어 주세요."; on.hidden = true; test.hidden = true; return; }
   const p = Notification.permission;
   let saved = false; try { saved = localStorage.getItem("uri-push") === "1"; } catch {}
-  if (p === "denied") { st.textContent = "알림이 차단돼 있어요. 폰 설정 > 애플리케이션 > 우리 달력(또는 Chrome) > 알림에서 허용해 주세요."; on.hidden = true; test.hidden = true; return; }
-  if (p === "granted" && saved) { st.textContent = "이 폰에서 알림을 받고 있어요. 일정을 만들 때 알림 시점을 골라 주세요. 알림은 정한 시각보다 5~15분쯤 늦게 올 수 있어요."; on.textContent = "알림 다시 연결하기"; on.hidden = false; test.hidden = false; return; }
+  if (p === "denied") { st.textContent = blockedHelp(); on.textContent = "허용했어요, 다시 연결하기"; on.hidden = false; test.hidden = true; return; }
+  if (p === "granted" && saved) { st.textContent = "이 폰에서 알림을 받고 있어요. 일정을 만들 때 알림 시점을 골라 주세요. 알림은 1~2분쯤 늦게 올 수 있어요."; on.textContent = "알림 다시 연결하기"; on.hidden = false; test.hidden = false; return; }
   st.textContent = "켜 두면 이 달력방 사람들의 폰에 일정 알림이 와요. 각자 폰에서 한 번씩 켜 주세요.";
   on.textContent = "이 폰에서 알림 받기"; on.hidden = false; test.hidden = true;
+}
+// 폰에서 알림이 막혀 있을 때 기기별 안내
+function blockedHelp() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua);
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (ios && !standalone) return "아이폰은 사파리 탭에서는 알림을 받을 수 없어요. 공유 → '홈 화면에 추가'로 아이콘을 만든 뒤, 그 아이콘으로 열어서 다시 눌러 주세요.";
+  if (ios) return "알림이 막혀 있어요. 아이폰 설정 → 알림 → 우리 달력에서 '알림 허용'을 켠 뒤 다시 눌러 주세요.";
+  if (standalone) return "알림이 막혀 있어요. 폰 설정 → 애플리케이션 → 우리 달력 → 알림에서 '알림 허용'을 켠 뒤, 앱을 다시 열고 눌러 주세요.";
+  return "알림이 막혀 있어요. 주소창 왼쪽 아이콘 → 권한 → 알림을 '허용'으로 바꾸고(또는 폰 설정 → 애플리케이션 → Chrome → 알림 켜기) 새로고침한 뒤 다시 눌러 주세요.";
 }
 async function enableNoti() {
   const on = $("#notiOn"); on.disabled = true; $("#notiStatus").textContent = "알림을 연결하는 중이에요…";
@@ -496,7 +505,9 @@ async function enableNoti() {
   } catch (e) {
     console.error(e);
     const why = String(e?.code || e?.message || e).slice(0, 80);
-    $("#notiStatus").textContent = `알림을 연결하지 못했어요. 다시 눌러 주세요. (오류 내용: ${why})`;
+    $("#notiStatus").textContent = /permission-blocked|permission-default|denied/i.test(why)
+      ? blockedHelp()
+      : `알림을 연결하지 못했어요. 다시 눌러 주세요. (오류 내용: ${why})`;
   }
   finally { on.disabled = false; }
 }
