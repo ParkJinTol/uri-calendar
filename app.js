@@ -718,7 +718,7 @@ function renderIntimacy() {
   $("#inList").innerHTML = rows.length ? rows.map(r => {
     const fb = r.feedback || {}, theirs = fb[other], minefb = fb[me], risk = inRisk(r);
     const badge = [theirs && `💌 ${esc(nameOf(other, ""))}님 피드백 ${theirs.rate ? "♥".repeat(theirs.rate) : ""}`, minefb && "보낸 피드백 있음"].filter(Boolean).join(" · ");
-    return `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">${esc(nice(r.date))}${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}${risk ? ` · <b style="color:var(--cy-ink)">임신 가능성</b>` : ""}</span>${badge ? `<br><span class="m">${badge}</span>` : ""}</span><span class="when"><button type="button" class="text-btn in-edit" data-inedit="${esc(r.id)}">고치기</button><br><button type="button" class="text-btn in-edit danger" data-indel="${esc(r.id)}">삭제</button></span></li>`;
+    return `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">${esc(nice(r.date))}${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}${risk ? ` · <b style="color:var(--cy-ink)">임신 가능성</b>` : ""}</span>${badge ? `<br><span class="m">${badge}</span>` : ""}</span><span class="when"><button type="button" class="text-btn in-edit" data-inedit="${esc(r.id)}">고치기</button></span></li>`;
   }).join("") : `<li class="empty-line">아직 기록이 없어요.</li>`;
 }
 function renderProt(sel) { $("#inProt").innerHTML = PROT.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${sel.includes(k) ? "checked" : ""}><span style="color:var(--ink)">${l}</span></label>`).join(""); }
@@ -996,13 +996,6 @@ function bind() {
     try { await S.store.deleteIntimacy(IN.editing.id); $("#inDlg").close(); } catch { $("#inErr").textContent = "삭제하지 못했어요."; }
   });
   document.addEventListener("click", e => {
-    const dl = e.target.closest("[data-indel]");
-    if (dl) {
-      e.stopPropagation();
-      if (!dl.dataset.armed) { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; setTimeout(() => { if (dl.isConnected) { delete dl.dataset.armed; dl.textContent = "삭제"; } }, 4000); return; }
-      S.store.deleteIntimacy(dl.dataset.indel).catch(() => notice("삭제하지 못했어요. 다시 눌러 주세요."));
-      return;
-    }
     const ed = e.target.closest("[data-inedit]"); if (ed) { e.stopPropagation(); openIn(IN.list.find(r => r.id === ed.dataset.inedit)); return; }
     const fb = e.target.closest("[data-fb]"); if (fb) openFb(fb.dataset.fb);
   }, true);
