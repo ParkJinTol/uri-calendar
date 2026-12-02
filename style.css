@@ -116,7 +116,7 @@ dialog::backdrop{background:rgba(10,14,40,.45)}
 .quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-bottom:20px}
 .quick button{border:0;border-radius:16px;background:color-mix(in srgb,var(--c) 14%,var(--card));color:var(--ink);min-height:72px;display:grid;place-items:center;gap:2px;font-weight:600;cursor:pointer;padding:8px}
 .quick svg{width:28px;height:28px}
-.seg{display:flex;gap:6px}
+.day-nav{display:flex;gap:6px}
 .sum{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:14px;margin-bottom:10px}
 .acct{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 
