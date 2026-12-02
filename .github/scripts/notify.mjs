@@ -1,5 +1,6 @@
 // 우리 달력 일정 알림 보내기
 // GitHub Actions가 5분마다 실행해요. 지난 실행 이후 알림 시각이 된 일정을 찾아 등록된 폰에 보내요.
+// 다른 멤버가 새로 등록한 일정도 같은 달력방의 나머지 멤버 폰에 "일정 추가" 알림으로 보내요.
 // 로그는 공개 저장소에서 누구나 볼 수 있으니 일정 내용은 절대 출력하지 않아요 (개수만 출력).
 // 키 없는 연결(Workload Identity)을 지원하는 구글 공식 라이브러리를 써요
 import { Firestore } from "@google-cloud/firestore";
@@ -83,15 +84,30 @@ const groups = [];   // { events, members: Set|null }
 for (const room of (await db.collection("rooms").get()).docs) {
   const members = new Set((room.get("members") || []).map(m => String(m).toLowerCase()));
   const evs = (await room.ref.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() }));
-  groups.push({ events: evs, members });
+  groups.push({ events: evs, members, names: room.get("names") || {} });
 }
 // 예전 구조를 아직 옮기기 전이면 예전 일정도 (예전처럼 모든 폰에) 보내요
 if (!migrated) groups.push({ events: (await db.collection("events").get()).docs.map(d => ({ id: d.id, ...d.data() })), members: null });
 
 const due = [];
-let checked = 0;
+let checked = 0, added = 0;
+const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
+function dateText(e) {
+  const [y, m, d] = e.date.split("-").map(Number);
+  const w = WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const rep = { weekly: " · 매주", monthly: " · 매월", yearly: " · 매년" }[e.repeat] || "";
+  return `${m}월 ${d}일(${w}) ${e.time || "종일"}${rep}`;
+}
 for (const g of groups) for (const e of g.events) {
   checked++;
+  // 다른 사람이 새로 등록한 일정 → 같은 달력방의 나머지 멤버에게 "일정 추가" 알림
+  const created = e.createdAt?.toMillis ? e.createdAt.toMillis() : 0;
+  if (g.members && created > from && created <= now && e.date) {
+    const by = String(e.byEmail || "").toLowerCase();
+    const who = e.byName || g.names[by] || "상대방";
+    due.push({ title: `${who}님이 일정을 추가했어요`, body: `${dateText(e)} · ${e.title || "일정"}`, tag: `add-${e.id}`, members: g.members, skipUid: e.byUid || "", skipEmail: by });
+    added++;
+  }
   const rems = Array.isArray(e.reminders) ? e.reminders.filter(n => Number.isFinite(n) && n >= 0) : [];
   for (const r of rems) {
     for (const s of occurrencesBetween(e, from + r * MIN, now + r * MIN)) {
@@ -110,6 +126,7 @@ if (due.length) {
       if (!token || gone.has(dev.id)) continue;
       const email = String(dev.get("email") || "").toLowerCase();
       if (n.members && !n.members.has(email)) continue;      // 그 달력방 멤버가 아닌 폰에는 보내지 않아요
+      if ((n.skipUid && dev.get("uid") === n.skipUid) || (n.skipEmail && email === n.skipEmail)) continue;   // 등록한 본인 폰에는 보내지 않아요
       try {
         await sendPush({
           token,
@@ -129,4 +146,4 @@ if (due.length) {
   }
 }
 await metaRef.set({ lastRun: now }, { merge: true });
-console.log(`checked ${checked} events in ${groups.length} groups, due ${due.length}, sent ${sent}, removed devices ${removed}`);
+console.log(`checked ${checked} events in ${groups.length} groups, due ${due.length} (new ${added}), sent ${sent}, removed devices ${removed}`);

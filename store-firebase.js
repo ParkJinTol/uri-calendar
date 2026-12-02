@@ -30,7 +30,7 @@ export async function createStore(config) {
   let roomId = null, roomDoc = null, evCol = null, logCol = null;
   const myEmail = () => (current?.email || "").trim().toLowerCase();
   const cleanEmail = e => String(e || "").trim().toLowerCase();
-  const stamp = () => ({ byUid: current?.uid || "", byName: current?.name || "", updatedAt: F.serverTimestamp() });
+  const stamp = () => ({ byUid: current?.uid || "", byName: current?.name || "", byEmail: myEmail(), updatedAt: F.serverTimestamp() });
   const roomsCol = F.collection(db, "rooms");
 
   return {
@@ -101,7 +101,7 @@ export async function createStore(config) {
     onEvents(cb, err) {
       return F.onSnapshot(evCol, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err);
     },
-    addEvent: e => F.addDoc(evCol, { ...e, ...stamp() }),
+    addEvent: e => F.addDoc(evCol, { ...e, ...stamp(), createdAt: F.serverTimestamp() }),   // createdAt: 상대방에게 "일정 추가" 알림을 보내는 데 써요
     updateEvent: (id, e) => F.updateDoc(F.doc(evCol, id), { ...e, ...stamp() }),
     deleteEvent: id => F.deleteDoc(F.doc(evCol, id)),
 
