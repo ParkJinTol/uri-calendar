@@ -624,7 +624,7 @@ function renderCycle() {
   if (document.activeElement?.closest?.("#cySet")) return;   // 고치는 중에는 덮어쓰지 않아요
   $("#cyLen").value = S.settings.cycleLen || ""; $("#cyPlen").value = S.settings.periodLen || "";
   $("#cyBefore").value = String(S.settings.cyBefore ?? 2); $("#cyOvul").checked = S.settings.cyOvul !== false;
-  $("#cyTo").value = S.settings.cyTo || "all"; fillOwnerSel($("#cyOwner2")); fillPartnerSel();
+  $("#cyTo").value = S.settings.cyTo || "all"; fillOwnerSel($("#cyOwner2")); fillPartnerSel(); $("#cyFbFrom").value = S.settings.cyFbFrom || "owner";
 }
 const numIn = (v, lo, hi) => { const n = parseInt(v, 10); return n >= lo && n <= hi ? n : 0; };
 async function cyStart(ev) {
@@ -655,7 +655,7 @@ async function cyAction() {
 async function cySaveSet(ev) {
   ev.preventDefault();
   try {
-    await S.store.saveSettings({ cycleLen: numIn($("#cyLen").value, 15, 60), periodLen: numIn($("#cyPlen").value, 1, 14), cyBefore: Number($("#cyBefore").value), cyOvul: $("#cyOvul").checked, cyTo: $("#cyTo").value, cycleOwner: $("#cyOwner2").value || S.settings.cycleOwner || "", cyPartner: $("#cyPartner").value || "" });
+    await S.store.saveSettings({ cycleLen: numIn($("#cyLen").value, 15, 60), periodLen: numIn($("#cyPlen").value, 1, 14), cyBefore: Number($("#cyBefore").value), cyOvul: $("#cyOvul").checked, cyTo: $("#cyTo").value, cycleOwner: $("#cyOwner2").value || S.settings.cycleOwner || "", cyPartner: $("#cyPartner").value || "", cyFbFrom: $("#cyFbFrom").value });
     $("#cySetOk").textContent = "저장했어요."; document.activeElement?.blur?.();
     setTimeout(() => { $("#cySetOk").textContent = ""; }, 2500);
   } catch (e) { console.error(e); $("#cySetOk").textContent = "저장하지 못했어요."; }
@@ -718,7 +718,7 @@ function renderIntimacy() {
   $("#inList").innerHTML = rows.length ? rows.map(r => {
     const fb = r.feedback || {}, theirs = fb[other], minefb = fb[me], risk = inRisk(r);
     const badge = [theirs && `💌 ${esc(nameOf(other, ""))}님 피드백 ${theirs.rate ? "♥".repeat(theirs.rate) : ""}`, minefb && "보낸 피드백 있음"].filter(Boolean).join(" · ");
-    return `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">${esc(nice(r.date))}${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}${risk ? ` · <b style="color:var(--cy-ink)">임신 가능성</b>` : ""}</span>${badge ? `<br><span class="m">${badge}</span>` : ""}</span><span class="when"><button type="button" class="text-btn in-edit" data-inedit="${esc(r.id)}">고치기</button></span></li>`;
+    return `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">${esc(nice(r.date))}${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}${risk ? ` · <b style="color:var(--cy-ink)">임신 가능성</b>` : ""}</span>${badge ? `<br><span class="m">${badge}</span>` : ""}</span><span class="when"><button type="button" class="text-btn in-edit" data-inedit="${esc(r.id)}">고치기</button><br><button type="button" class="text-btn in-edit danger" data-indel="${esc(r.id)}">삭제</button></span></li>`;
   }).join("") : `<li class="empty-line">아직 기록이 없어요.</li>`;
 }
 function renderProt(sel) { $("#inProt").innerHTML = PROT.map(([k, l]) => `<label><input type="checkbox" value="${k}" ${sel.includes(k) ? "checked" : ""}><span style="color:var(--ink)">${l}</span></label>`).join(""); }
@@ -753,6 +753,10 @@ function openFb(id) {
   const me = S.store.myEmail(), other = (r.who || []).find(x => x !== me) || "", fb = r.feedback || {};
   $("#fbFor").textContent = `${nice(r.date)}${r.time ? " " + r.time : ""} · ${protText(r)}${r.note ? " · " + r.note : ""}`;
   $("#fbTheirs").innerHTML = fb[other] ? `<div class="fb-card"><b>${esc(nameOf(other, ""))}님이 보낸 피드백</b><br>${fbText(fb[other])}</div>` : "";
+  const can = canSendFb();
+  $("#fbWrite").hidden = !can; $("#fbSend").hidden = !can;
+  $("#fbNone").hidden = can || !!fb[other];
+  $("#fbDlg").querySelector("h2").textContent = can ? "피드백 보내기" : "받은 피드백";
   const m = fb[me] || {};
   IN.rate = m.rate || 0; renderRate();
   $("#fbTags").innerHTML = FB_TAGS.map(t => `<label><input type="checkbox" value="${esc(t)}" ${(m.tags || []).includes(t) ? "checked" : ""}><span style="color:var(--ink)">${esc(t)}</span></label>`).join("");
@@ -760,8 +764,11 @@ function openFb(id) {
   $("#fbSend").textContent = fb[me] ? "다시 보내기" : `${nameOf(other, "") || "상대방"}님에게 보내기`;
   $("#fbDlg").showModal();
 }
+// 기본은 주기 주인(아내)만 보낼 수 있어요. 설정에서 "두 사람 모두"로 바꿀 수 있어요
+function canSendFb() { const me = S.store?.myEmail?.() || ""; return S.settings.cyFbFrom === "both" ? inMine() : !!me && me === String(S.settings.cycleOwner || "").toLowerCase(); }
 async function sendFb(ev) {
   ev.preventDefault();
+  if (!canSendFb()) return;
   const tags = [...document.querySelectorAll("#fbTags input:checked")].map(i => i.value), text = $("#fbText").value.trim();
   if (!IN.rate && !tags.length && !text) { $("#fbErr").textContent = "하트나 한마디 중 하나는 골라 주세요."; return; }
   try { await S.store.sendFeedback(IN.fbFor.id, { rate: IN.rate, tags, text }); $("#fbDlg").close(); }
@@ -989,6 +996,13 @@ function bind() {
     try { await S.store.deleteIntimacy(IN.editing.id); $("#inDlg").close(); } catch { $("#inErr").textContent = "삭제하지 못했어요."; }
   });
   document.addEventListener("click", e => {
+    const dl = e.target.closest("[data-indel]");
+    if (dl) {
+      e.stopPropagation();
+      if (!dl.dataset.armed) { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; setTimeout(() => { if (dl.isConnected) { delete dl.dataset.armed; dl.textContent = "삭제"; } }, 4000); return; }
+      S.store.deleteIntimacy(dl.dataset.indel).catch(() => notice("삭제하지 못했어요. 다시 눌러 주세요."));
+      return;
+    }
     const ed = e.target.closest("[data-inedit]"); if (ed) { e.stopPropagation(); openIn(IN.list.find(r => r.id === ed.dataset.inedit)); return; }
     const fb = e.target.closest("[data-fb]"); if (fb) openFb(fb.dataset.fb);
   }, true);

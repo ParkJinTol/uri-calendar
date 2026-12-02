@@ -240,3 +240,4 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .in-meta{display:flex;flex-wrap:wrap;gap:4px 10px}
 .in-edit{min-height:36px;padding:0 4px}
 .in-dot{font-size:9px;line-height:7px;color:var(--cy)}
+.fb-write{display:grid;gap:14px}

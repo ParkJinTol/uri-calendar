@@ -68,7 +68,7 @@
       <form id="cyEmpty" class="form" hidden>
         <h2>주기 기록</h2>
         <p class="m" style="margin:0;color:var(--muted)">생리 시작일을 기록하면 다음 예정일, 가임기, 배란 예정일을 달력에 보여 주고 미리 알려 드려요. 이 달력방 멤버가 함께 봐요.</p>
-        <label>누구의 주기인가요<select id="cyOwner"></select></label>
+        <label>누구의 주기인가요 (아내)<select id="cyOwner"></select></label>
         <label>가장 최근 생리 시작일 (선택)<input id="cyFirst" type="date"></label>
         <div class="row2">
           <label>평균 주기 (일)<input id="cyLen0" type="number" inputmode="numeric" min="15" max="60" placeholder="28"></label>
@@ -108,8 +108,9 @@
           <label>생리 예정 알림<select id="cyBefore"><option value="-1">받지 않기</option><option value="0">예정일 아침</option><option value="1">1일 전</option><option value="2">2일 전</option><option value="3">3일 전</option><option value="5">5일 전</option><option value="7">7일 전</option></select></label>
           <label class="allday"><input id="cyOvul" type="checkbox"> 가임기 시작·배란 예정일 알림</label>
           <label>알림 받을 사람<select id="cyTo"><option value="all">달력방 모두</option><option value="owner">주기 주인만</option></select></label>
-          <label>누구의 주기인가요<select id="cyOwner2"></select></label>
-          <label>파트너 (관계 기록을 함께 볼 사람)<select id="cyPartner"></select></label>
+          <label>누구의 주기인가요 (아내)<select id="cyOwner2"></select></label>
+          <label>파트너 (남편 · 관계 기록을 함께 볼 사람)<select id="cyPartner"></select></label>
+          <label>관계 피드백을 보낼 수 있는 사람<select id="cyFbFrom"><option value="owner">주기 주인만 (아내)</option><option value="both">두 사람 모두</option></select></label>
           <button class="btn big" type="submit">저장하기</button>
           <p class="ok" id="cySetOk" role="status"></p>
           <p class="hint">알림은 그날 오전 9시쯤 와요. 폰에서 알림을 켜 두어야 받을 수 있어요(설정 탭). 예측은 지난 기록으로 계산한 참고용이라, 피임이나 임신 계획은 꼭 의료진과 상담해 주세요.</p>
@@ -309,10 +310,13 @@
     <h2>피드백</h2>
     <p class="m" id="fbFor" style="margin:0;color:var(--muted)"></p>
     <div id="fbTheirs"></div>
+    <p class="m" id="fbNone" style="margin:0;color:var(--muted)" hidden>아직 받은 피드백이 없어요.</p>
+    <div id="fbWrite" class="fb-write">
     <fieldset><legend>어땠어요?</legend><div class="hearts" id="fbRate" role="radiogroup" aria-label="하트 점수"></div></fieldset>
     <fieldset><legend>한마디 고르기 (여러 개)</legend><div class="tags in-tags" id="fbTags"></div></fieldset>
     <label>하고 싶은 말 (선택)<textarea id="fbText" maxlength="300" placeholder="다음엔 이렇게 해 주면 좋겠어"></textarea></label>
     <p class="hint">보내면 상대방 폰에 "피드백이 도착했어요" 알림만 가요. 내용은 앱을 열어야 보여요.</p>
+    </div>
     <p class="err" id="fbErr" role="alert"></p>
     <div class="actions"><span class="spacer"></span><button class="text-btn" type="button" id="fbCancel">닫기</button><button class="btn" type="submit" id="fbSend">보내기</button></div>
   </form>
