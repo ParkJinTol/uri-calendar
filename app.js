@@ -641,6 +641,23 @@ function bind() {
     try { await S.store.signIn(); } catch (e) { $("#loginErr").textContent = "로그인하지 못했어요. 다시 눌러 주세요."; console.error(e); }
   });
   $("#signout").addEventListener("click", () => S.store.signOut());
+  // 달력을 손가락으로 밀어서 달 넘기기: 왼쪽 → 다음 달, 오른쪽 → 이전 달
+  (() => {
+    const g = $("#grid"); let sx = 0, sy = 0, st = 0, moved = false;
+    const shift = n => {
+      S.vm += n; if (S.vm > 11) { S.vm = 0; S.vy++; } if (S.vm < 0) { S.vm = 11; S.vy--; }
+      renderCal();
+      g.classList.remove("slide-l", "slide-r"); void g.offsetWidth; g.classList.add(n > 0 ? "slide-l" : "slide-r");
+    };
+    g.addEventListener("touchstart", e => { if (e.touches.length !== 1) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); moved = false; }, { passive: true });
+    g.addEventListener("touchend", e => {
+      const t = e.changedTouches[0]; if (!t || !st) return;
+      const dx = t.clientX - sx, dy = t.clientY - sy; st = 0;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { moved = true; shift(dx < 0 ? 1 : -1); }
+    }, { passive: true });
+    // 밀고 나서 손을 뗀 칸이 눌린 걸로 처리되지 않게
+    g.addEventListener("click", e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  })();
   $("#prevM").addEventListener("click", () => { S.vm--; if (S.vm < 0) { S.vm = 11; S.vy--; } renderCal(); });
   $("#nextM").addEventListener("click", () => { S.vm++; if (S.vm > 11) { S.vm = 0; S.vy++; } renderCal(); });
   $("#todayBtn").addEventListener("click", () => { const t = new Date(); S.vy = t.getFullYear(); S.vm = t.getMonth(); S.sel = ymd(t); renderCal(); });

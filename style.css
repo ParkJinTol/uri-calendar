@@ -193,3 +193,9 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .cal-kind input{accent-color:var(--cover);margin:0;width:20px!important;height:20px!important;min-height:0!important;flex:none;padding:0!important;border:0!important;box-shadow:none!important}
 .cal-kind label{white-space:nowrap;font-size:15px}
 .cal-kind[hidden]{display:none}
+/* 달 넘길 때 살짝 밀려 들어오는 효과 */
+.grid{touch-action:pan-y}
+.grid.slide-l{animation:slideL .22s ease-out}.grid.slide-r{animation:slideR .22s ease-out}
+@keyframes slideL{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes slideR{from{transform:translateX(-24px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.grid.slide-l,.grid.slide-r{animation:none}}
