@@ -399,7 +399,9 @@ function drawChart() {
   chartData = { bk, series, active, X, n, padL, iw };
   const hasData = active.some(k => series[k].some(v => v > 0));
   $("#chartEmpty").hidden = active.length && hasData;
-  $("#chartEmpty").textContent = !active.length ? "보고 싶은 항목을 하나 이상 켜 주세요." : "이 기간에는 아직 기록이 없어요. 기록이 쌓이면 여기에 그래프가 그려져요.";
+  $("#chartFig").classList.toggle("is-empty", !(active.length && hasData));
+  $("#chartNote").hidden = !(active.length && hasData);   // 비어 있으면 빈 축 대신 안내 상자만 보여요
+  $("#chartEmpty").textContent = !active.length ? "보고 싶은 항목을 하나 이상 켜 주세요." : "이 기간에는 아직 기록이 없어요.\n기록이 쌓이면 여기에 그래프가 그려져요.";
   let h = "";
   for (let g = 0; g <= 4; g++) {
     const y = padT + (ih * g) / 4;
