@@ -138,7 +138,7 @@ function evItem(e, day) {
   const rem = Array.isArray(e.reminders) && e.reminders.length ? `알림 ${e.reminders.map(remLabel).join(", ")}` : "";
   const lu = lunarOf(e.date);
   const rep = e.repeat === "lunar" && lu ? `매년 음력 ${lu.m}월 ${lu.d}일` : e.repeat === "lunarMonthly" && lu ? `매달 음력 ${lu.d}일` : REPEAT[e.repeat];
-  const extra = [range, day && timeText(e), rep, t.l, rem, (e.byEmail || e.byName) && `${nameOf(e.byEmail, e.byEmail ? "" : e.byName) || e.byName} 작성`].filter(Boolean).join(" · ");
+  const extra = [range, day && timeText(e), rep, t.l, rem, authorOf(e) && `${authorOf(e)} 작성`].filter(Boolean).join(" · ");
   return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
 }
 
@@ -277,7 +277,7 @@ function renderBaby() {
   day.forEach(l => { cnt[l.type] = (cnt[l.type] || 0) + 1; if (l.type === "feed") { const n = parseFloat(l.amount); if (!isNaN(n)) ml += n; } });
   $("#logSum").innerHTML = Object.entries(LOGT).filter(([k]) => cnt[k]).map(([k, v]) => `<span class="pill" style="--c:${v.c}">${v.l} ${cnt[k]}번${k === "feed" && ml ? ` (${ml}ml)` : ""}</span>`).join("") || "";
   renderChart();
-  $("#logList").innerHTML = day.length ? day.map(l => `<li class="item" style="cursor:default"><span class="bar" style="background:${LOGT[l.type]?.c || "var(--t-baby)"}"></span><span class="main"><span class="t">${esc(LOGT[l.type]?.l || "기록")}${l.amount ? " · " + esc(l.amount) + (l.type === "feed" && /^\d+(\.\d+)?$/.test(l.amount) ? "ml" : "") : ""}</span><br><span class="m">${esc([l.note, l.byName].filter(Boolean).join(" · "))}</span></span><span class="when">${esc((l.at || "").slice(11, 16))}<br><button type="button" class="text-btn danger" data-dellog="${esc(l.id)}" style="min-height:36px;padding:0">삭제</button></span></li>`).join("") : `<li class="empty-line">이 날 기록이 없어요. 위 버튼으로 바로 남겨 보세요.</li>`;
+  $("#logList").innerHTML = day.length ? day.map(l => `<li class="item" style="cursor:default"><span class="bar" style="background:${LOGT[l.type]?.c || "var(--t-baby)"}"></span><span class="main"><span class="t">${esc(LOGT[l.type]?.l || "기록")}${l.amount ? " · " + esc(l.amount) + (l.type === "feed" && /^\d+(\.\d+)?$/.test(l.amount) ? "ml" : "") : ""}</span><br><span class="m">${esc([l.note, authorOf(l)].filter(Boolean).join(" · "))}</span></span><span class="when">${esc((l.at || "").slice(11, 16))}<br><button type="button" class="text-btn danger" data-dellog="${esc(l.id)}" style="min-height:36px;padding:0">삭제</button></span></li>`).join("") : `<li class="empty-line">이 날 기록이 없어요. 위 버튼으로 바로 남겨 보세요.</li>`;
 }
 let logType = "feed";
 function openLog(t) {
@@ -543,6 +543,14 @@ function renderRoomSel() {
   document.title = cur?.name ? `${cur.name} · 우리 달력` : "우리 달력";
 }
 // 달력방에서 보이는 이름: 직접 정한 닉네임 → 구글 이름 → 이메일
+// 작성자 표시: 이메일이 없는 예전 기록은 구글 이름으로 주인을 찾아서 바뀐 닉네임을 보여 줘요
+function authorOf(rec) {
+  if (!rec) return "";
+  const r = S.room || {}, names = r.names || {};
+  let mail = String(rec.byEmail || "").toLowerCase();
+  if (!mail && rec.byName) mail = Object.keys(names).find(k => names[k] === rec.byName) || "";
+  return mail ? nameOf(mail, rec.byName) : (rec.byName || "");
+}
 function nameOf(email, fallback) {
   const r = S.room || {}, k = String(email || "").toLowerCase();
   return (r.nicks || {})[k] || fallback || (r.names || {})[k] || k;
@@ -574,7 +582,7 @@ function startNickEdit(email) {
     const v = inp.value.trim();
     try { await S.store.setNick(email, v); $("#roomOk").textContent = v ? "닉네임을 바꿨어요." : "구글 이름으로 되돌렸어요."; }
     catch (e) { console.error(e); $("#roomOk").textContent = "닉네임을 바꾸지 못했어요."; }
-    f.remove(); renderRoomBox(); renderCal();
+    f.remove(); renderRoomBox(); renderCal(); renderBaby();
   };
 }
 function showSetup(mode) {
@@ -661,7 +669,7 @@ function onDataError(e) {
 function startData() {
   if (S.started) return; S.started = true;
   S.events = []; S.logs = []; S.settings = {}; CH.remote = {};
-  S.unsubs.push(S.store.onRoom(r => { S.room = r; renderRoomBox(); renderRoomSel(); }, onDataError));
+  S.unsubs.push(S.store.onRoom(r => { S.room = r; renderRoomBox(); renderRoomSel(); renderCal(); renderBaby(); }, onDataError));
   let loaded = false;
   const timer = setTimeout(() => { if (!loaded && S.store.mode === "firebase") notice("서버에 연결하는 중이에요. 인터넷 연결을 확인해 주세요."); }, 10000);
   S.unsubs.push(S.store.onEvents(list => { loaded = true; clearTimeout(timer); if (S.store.mode === "firebase") notice(""); S.events = list; renderCal(); }, onDataError));
