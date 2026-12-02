@@ -761,7 +761,13 @@ async function main() {
     } else { if (S.roomsUnsub) { S.roomsUnsub(); S.roomsUnsub = null; } stopData(); S.rooms = []; $("#app").hidden = true; $("#setup").hidden = true; $("#login").hidden = false; }
   });
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // 새 버전이 올라오면 바로 받아서 한 번 새로고침해요
+    const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtrl && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+    }).catch(() => {});
   }
 }
 main();
