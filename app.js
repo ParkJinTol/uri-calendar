@@ -71,7 +71,7 @@ function spanInfo(e, day) {
   return null;
 }
 const occursOn = (e, day) => !!spanInfo(e, day);
-const eventsOn = day => S.events.filter(e => occursOn(e, day)).sort((x, y) => (x.time || "").localeCompare(y.time || ""));
+const eventsOn = day => S.events.filter(e => occursOn(e, day)).sort((x, y) => (x.time || "").localeCompare(y.time || "") || (x.timeEnd || "").localeCompare(y.timeEnd || ""));
 
 function notice(msg) { const n = $("#notice"); n.textContent = msg || ""; n.hidden = !msg; }
 
@@ -126,14 +126,16 @@ function renderCal() {
   }
   $("#upList").innerHTML = up.length ? up.map(({ e, d }) => evItem(e, d)).join("") : `<li class="empty-line">앞으로 60일 동안 일정이 없어요.</li>`;
 }
+// "14:00~16:00" 처럼 시간 범위 글자 (끝나는 시간이 없으면 시작 시간만)
+const timeText = e => e.time ? (e.timeEnd ? `${e.time}~${e.timeEnd}` : e.time) : "";
 function evItem(e, day) {
   const t = tagOf(e.tag);
   const span = spanOf(e);
   const range = span ? `${nice(e.date).replace(/ \(.\)$/, "")}~${nice(e.endDate).replace(/ \(.\)$/, "")}${e.repeat && e.repeat !== "none" ? " 기준" : ""}` : "";
-  const when = day ? (day === ymd(new Date()) ? "오늘" : `${nice(day)}`) : (e.time || (span ? `${span + 1}일` : "종일"));
+  const when = day ? (day === ymd(new Date()) ? "오늘" : `${nice(day)}`) : (timeText(e) || (span ? `${span + 1}일` : "종일"));
   const rem = Array.isArray(e.reminders) && e.reminders.length ? `알림 ${e.reminders.map(remLabel).join(", ")}` : "";
   const rep = e.repeat === "lunar" && lunarOf(e.date) ? `매년 음력 ${lunarOf(e.date).m}월 ${lunarOf(e.date).d}일` : REPEAT[e.repeat];
-  const extra = [range, day && e.time, rep, t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
+  const extra = [range, day && timeText(e), rep, t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
   return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
 }
 
@@ -162,6 +164,7 @@ function openEv(e) {
   $("#evDate").value = e?.date || S.sel;
   $("#evEnd").value = e?.endDate || "";
   $("#evTime").value = e?.time || "";
+  $("#evTimeEnd").value = e?.timeEnd || "";
   setAllDay(!e?.time);
   lunarHint();
   $("#evRepeat").value = e?.repeat || "none";
@@ -184,14 +187,14 @@ function lunarHint() {
 // 종일 체크: 켜면 시간 칸을 잠그고, 끄면 시간을 고를 수 있어요
 function setAllDay(on) {
   $("#evAllDay").checked = on;
-  $("#evTime").disabled = on;
+  $("#evTime").disabled = on; $("#evTimeEnd").disabled = on;
   $(".time-in").classList.toggle("off", on);
   if (!on && !$("#evTime").value) $("#evTime").value = "09:00";
 }
 async function saveEv(ev) {
   ev.preventDefault();
   const data = {
-    title: $("#evName").value.trim(), date: $("#evDate").value, endDate: $("#evEnd").value, time: $("#evAllDay").checked ? "" : $("#evTime").value,
+    title: $("#evName").value.trim(), date: $("#evDate").value, endDate: $("#evEnd").value, time: $("#evAllDay").checked ? "" : $("#evTime").value, timeEnd: $("#evAllDay").checked ? "" : $("#evTimeEnd").value,
     repeat: $("#evRepeat").value, memo: $("#evMemo").value.trim(),
     tag: (document.querySelector("#evTags input:checked") || {}).value || "together",
     reminders: [...remSel].sort((a, b) => a - b)
@@ -199,6 +202,8 @@ async function saveEv(ev) {
   if (!data.title) { $("#evErr").textContent = "무엇을 하는지 적어 주세요."; return; }
   if (!data.date) { $("#evErr").textContent = "날짜를 골라 주세요."; return; }
   if (!$("#evAllDay").checked && !data.time) { $("#evErr").textContent = "시간을 고르거나 '종일'을 눌러 주세요."; return; }
+  // 하루짜리 일정은 끝나는 시간이 시작보다 뒤여야 해요 (여러 날 일정은 마지막 날의 끝나는 시간)
+  if (data.timeEnd && !(data.endDate && data.endDate > data.date) && data.timeEnd <= data.time) { $("#evErr").textContent = "끝나는 시간은 시작 시간보다 뒤여야 해요."; return; }
   if (data.endDate && data.endDate < data.date) { $("#evErr").textContent = "끝나는 날은 시작하는 날과 같거나 뒤여야 해요."; return; }
   if (!data.endDate || data.endDate === data.date) data.endDate = "";   // 하루짜리 일정
   $("#evSave").disabled = true;

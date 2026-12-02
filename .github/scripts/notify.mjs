@@ -113,7 +113,8 @@ function dateText(e) {
     const w2 = WEEK[new Date(Date.UTC(...e.endDate.split("-").map((v, i) => i === 1 ? v - 1 : +v))).getUTCDay()];
     range = ` ~ ${m2}월 ${d2}일(${w2})`;
   }
-  return `${m}월 ${d}일(${w})${range} ${e.time || (range ? "" : "종일")}`.trim() + rep;
+  const tt = e.time ? (e.timeEnd ? `${e.time}~${e.timeEnd}` : e.time) : (range ? "" : "종일");
+  return `${m}월 ${d}일(${w})${range} ${tt}`.trim() + rep;
 }
 for (const g of groups) for (const e of g.events) {
   checked++;
