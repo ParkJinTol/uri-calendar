@@ -21,7 +21,7 @@ const TAGS = () => [
   { k: "baby", c: "var(--t-baby)", l: S.settings.babyName || "아기" }
 ];
 const tagOf = k => TAGS().find(t => t.k === k) || TAGS()[0];
-const REPEAT = { none: "", weekly: "매주", monthly: "매달", yearly: "매년", lunar: "매년 음력" };
+const REPEAT = { none: "", weekly: "매주", monthly: "매달", yearly: "매년", lunar: "매년 음력", lunarMonthly: "매달 음력" };
 
 /* ---------- 음력 (브라우저에 들어 있는 한국 음력 달력 사용) ---------- */
 let LUNAR_FMT = null;
@@ -39,9 +39,10 @@ function lunarOf(day) {
 }
 const lunarText = l => l ? `${l.leap ? "윤" : ""}${l.m}.${l.d}` : "";
 // 음력 매년 반복: 처음 날짜의 음력 월·일과 같은 날 (윤달은 평달로, 그해에 30일이 없으면 29일로)
-function lunarMatch(e, day) {
+function lunarMatch(e, day, monthly) {
   const a = lunarOf(e.date), b = lunarOf(day);
-  if (!a || !b || b.leap || b.m !== a.m) return false;
+  if (!a || !b) return false;
+  if (!monthly && (b.leap || b.m !== a.m)) return false;   // 매년: 같은 음력 달 (윤달 제외)
   if (b.d === a.d) return true;
   if (a.d === 30 && b.d === 29) { const n = lunarOf(addDays(day, 1)); return !!n && n.d === 1; }
   return false;
@@ -53,7 +54,8 @@ function startsOn(e, day) {
   if (e.date === day) return true;
   const a = parse(e.date), b = parse(day);
   if (e.repeat === "weekly") return a.getDay() === b.getDay();
-  if (e.repeat === "lunar") return lunarMatch(e, day);
+  if (e.repeat === "lunar") return lunarMatch(e, day, false);          // 매년 음력
+  if (e.repeat === "lunarMonthly") return lunarMatch(e, day, true);    // 매달 음력
   // 31일·29일처럼 그 달에 없는 날짜는 그 달의 마지막 날로 맞춰요
   const lastDay = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
   const target = Math.min(a.getDate(), lastDay);
@@ -134,7 +136,8 @@ function evItem(e, day) {
   const range = span ? `${nice(e.date).replace(/ \(.\)$/, "")}~${nice(e.endDate).replace(/ \(.\)$/, "")}${e.repeat && e.repeat !== "none" ? " 기준" : ""}` : "";
   const when = day ? (day === ymd(new Date()) ? "오늘" : `${nice(day)}`) : (timeText(e) || (span ? `${span + 1}일` : "종일"));
   const rem = Array.isArray(e.reminders) && e.reminders.length ? `알림 ${e.reminders.map(remLabel).join(", ")}` : "";
-  const rep = e.repeat === "lunar" && lunarOf(e.date) ? `매년 음력 ${lunarOf(e.date).m}월 ${lunarOf(e.date).d}일` : REPEAT[e.repeat];
+  const lu = lunarOf(e.date);
+  const rep = e.repeat === "lunar" && lu ? `매년 음력 ${lu.m}월 ${lu.d}일` : e.repeat === "lunarMonthly" && lu ? `매달 음력 ${lu.d}일` : REPEAT[e.repeat];
   const extra = [range, day && timeText(e), rep, t.l, rem, e.byName && `${e.byName} 작성`].filter(Boolean).join(" · ");
   return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
 }
@@ -167,7 +170,10 @@ function openEv(e) {
   $("#evTimeEnd").value = e?.timeEnd || "";
   setAllDay(!e?.time);
   lunarHint();
-  $("#evRepeat").value = e?.repeat || "none";
+  // 음력 반복은 "매년/매달 + 음력 기준"으로 보여 줘요
+  const rp = e?.repeat || "none";
+  $("#evRepeat").value = rp === "lunar" ? "yearly" : rp === "lunarMonthly" ? "monthly" : rp;
+  document.querySelector(`#calKind input[value="${rp === "lunar" || rp === "lunarMonthly" ? "lunar" : "solar"}"]`).checked = true;
   $("#evMemo").value = e?.memo || "";
   remSel = new Set(Array.isArray(e?.reminders) ? e.reminders.filter(n => Number.isFinite(n)) : []);
   renderRem(); $("#remNum").value = "";
@@ -178,11 +184,24 @@ function openEv(e) {
   $("#evDlg").showModal();
   if (!e) $("#evName").focus();
 }
-// 음력 반복을 고르면 그 날짜가 음력 몇 월 며칠인지 알려 줘요
+// 반복이 매달·매년이면 양력/음력 기준을 고를 수 있어요
+const isLunarKind = () => (document.querySelector("#calKind input:checked") || {}).value === "lunar";
+function repeatValue() {
+  const r = $("#evRepeat").value;
+  if (isLunarKind() && r === "yearly") return "lunar";
+  if (isLunarKind() && r === "monthly") return "lunarMonthly";
+  return r;
+}
 function lunarHint() {
+  const r = $("#evRepeat").value;
+  $("#calKind").hidden = !(r === "monthly" || r === "yearly") || !LUNAR_FMT;
   const el = $("#lunarHint"); const l = $("#evDate").value && lunarOf($("#evDate").value);
-  if ($("#evRepeat").value === "lunar" && l) { el.textContent = `음력 ${l.leap ? "윤" : ""}${l.m}월 ${l.d}일 — 해마다 이 음력 날짜에 맞춰 보여 줘요.${l.leap ? " (윤달은 다음 해부터 평달 같은 날로 보여요)" : ""}`; el.hidden = false; }
-  else el.hidden = true;
+  if (!$("#calKind").hidden && isLunarKind() && l) {
+    el.textContent = r === "yearly"
+      ? `음력 ${l.leap ? "윤" : ""}${l.m}월 ${l.d}일 — 해마다 이 음력 날짜에 맞춰 보여 줘요.${l.leap ? " (윤달은 다음 해부터 평달 같은 날로 보여요)" : ""}`
+      : `음력 ${l.d}일 — 달마다 음력 ${l.d}일에 맞춰 보여 줘요.`;
+    el.hidden = false;
+  } else el.hidden = true;
 }
 // 종일 체크: 켜면 시간 칸을 잠그고, 끄면 시간을 고를 수 있어요
 function setAllDay(on) {
@@ -195,7 +214,7 @@ async function saveEv(ev) {
   ev.preventDefault();
   const data = {
     title: $("#evName").value.trim(), date: $("#evDate").value, endDate: $("#evEnd").value, time: $("#evAllDay").checked ? "" : $("#evTime").value, timeEnd: $("#evAllDay").checked ? "" : $("#evTimeEnd").value,
-    repeat: $("#evRepeat").value, memo: $("#evMemo").value.trim(),
+    repeat: repeatValue(), memo: $("#evMemo").value.trim(),
     tag: (document.querySelector("#evTags input:checked") || {}).value || "together",
     reminders: [...remSel].sort((a, b) => a - b)
   };
@@ -638,6 +657,7 @@ function bind() {
   $("#evForm").addEventListener("submit", saveEv);
   $("#lunarOn").addEventListener("change", e => setLunar(e.target.checked));
   $("#evRepeat").addEventListener("change", lunarHint); $("#evDate").addEventListener("change", lunarHint);
+  $("#calKind").addEventListener("change", lunarHint);
   $("#evAllDay").addEventListener("change", e => { setAllDay(e.target.checked); if (!e.target.checked) $("#evTime").focus(); });
   $("#evCancel").addEventListener("click", () => $("#evDlg").close());
   $("#evDel").addEventListener("click", delEv);

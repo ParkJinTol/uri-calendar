@@ -176,7 +176,11 @@
     </div>
     <p class="hint">여행처럼 여러 날 이어지는 일정은 끝나는 날을 고르면 달력에 선으로 이어서 보여요.</p>
     <fieldset><legend>누구 일정</legend><div class="tags" id="evTags"></div></fieldset>
-    <label>반복<select id="evRepeat"><option value="none">반복 안 함</option><option value="weekly">매주</option><option value="monthly">매달</option><option value="yearly">매년 (생일·기념일)</option><option value="lunar">매년 음력 (음력 생일·제사)</option></select></label>
+    <label>반복<select id="evRepeat"><option value="none">반복 안 함</option><option value="weekly">매주</option><option value="monthly">매달</option><option value="yearly">매년 (생일·기념일)</option></select></label>
+    <div class="cal-kind" id="calKind" role="radiogroup" aria-label="반복 기준" hidden>
+      <label><input type="radio" name="calKind" value="solar" checked> 양력 기준</label>
+      <label><input type="radio" name="calKind" value="lunar"> 음력 기준</label>
+    </div>
     <p class="hint" id="lunarHint" hidden></p>
     <fieldset><legend>알림</legend>
       <div class="tags rem" id="evRem"></div>
