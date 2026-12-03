@@ -187,7 +187,9 @@ function openEv(e) {
   $("#evRepeat").value = rp === "lunar" ? "yearly" : rp === "lunarMonthly" ? "monthly" : rp;
   document.querySelector(`#calKind input[value="${rp === "lunar" || rp === "lunarMonthly" ? "lunar" : "solar"}"]`).checked = true;
   $("#evMemo").value = e?.memo || "";
-  remSel = new Set(Array.isArray(e?.reminders) ? e.reminders.filter(n => Number.isFinite(n)) : []);
+  // 새 일정은 설정의 "새 일정 기본 알림"을 미리 골라 둬요 (기본: 시작할 때, 종일 일정은 오전 9시)
+  const defRem = Number(S.settings.defRem ?? 0);
+  remSel = new Set(e ? (Array.isArray(e.reminders) ? e.reminders.filter(n => Number.isFinite(n)) : []) : (defRem >= 0 ? [defRem] : []));
   renderRem(); $("#remNum").value = "";
   const cur = e?.tag || "together";
   $("#evTags").innerHTML = TAGS().map(t => `<label style="color:${t.c}"><input type="radio" name="tag" value="${t.k}" ${t.k === cur ? "checked" : ""}><span class="dot" style="background:${t.c}"></span><span style="color:var(--ink)">${esc(t.l)}</span></label>`).join("");
@@ -460,6 +462,7 @@ function fillSettings() {
   if ($("#setForm").contains(document.activeElement)) return;
   $("#labA").value = S.settings.labA || ""; $("#labB").value = S.settings.labB || "";
   $("#metDate").value = S.settings.metDate || "";
+  if (document.activeElement !== $("#defRem")) $("#defRem").value = String(S.settings.defRem ?? 0);
   $("#babyNameIn").value = S.settings.babyName || ""; $("#babyBirth").value = S.settings.babyBirth || "";
 }
 async function saveSettings(ev) {
@@ -1107,6 +1110,9 @@ function bind() {
     const b = e.currentTarget;
     if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; }
     try { await saveAnnivs((S.settings.annivs || []).filter(a => a.id !== AN.editing.id)); $("#anDlg").close(); } catch { $("#anErr").textContent = "삭제하지 못했어요."; }
+  });
+  $("#defRem").addEventListener("change", async e => {
+    try { await S.store.saveSettings({ defRem: Number(e.target.value) }); $("#notiStatus").textContent = "새 일정 기본 알림을 저장했어요."; } catch {}
   });
   $("#builtinAlert").addEventListener("change", async e => {
     try { await S.store.saveSettings({ builtinAlert: Number(e.target.value) }); $("#annivOk").textContent = "알림 설정을 저장했어요."; setTimeout(() => { $("#annivOk").textContent = ""; }, 2500); } catch {}
