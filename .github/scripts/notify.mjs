@@ -114,6 +114,36 @@ const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const addD = (day, n) => kstDate(startMs(day, "12:00") + n * DAY);
 const dDiff = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
 const mdw = day => { const d = parse(day); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${WD[d.getUTCDay()]})`; };
+// 기념일·D-day 알림 (달력방 설정 annivs + 처음 만난 날·아기 생일 — 추가로 읽는 문서 없음)
+const isLeapY = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const sameMD = (a, b) => { const A = a.slice(5), B = b.slice(5); return A === B || (A === "02-29" && B === "02-28" && !isLeapY(Number(b.slice(0, 4)))); };
+const anMile = n => (n % 100 === 0 && n <= 1000) || n % 1000 === 0;
+function annivOn(a, day) {
+  if (day < a.date) return "";
+  if (a.type === "once") return day === a.date ? a.name : "";
+  const k = Number(day.slice(0, 4)) - Number(a.date.slice(0, 4));
+  if (a.type === "count") {
+    if (k > 0 && sameMD(a.date, day)) return a.baby ? (k === 1 ? `${a.name} 돌` : `${a.name} ${k}번째 생일`) : `${a.name} ${k}주년`;
+    const n = dDiff(a.date, day) + 1;
+    return anMile(n) || (a.baby && n === 50) ? `${a.name} ${n}일` : "";
+  }
+  if (a.lunar ? !(day === a.date || lunarMatch({ date: a.date }, day, false)) : !sameMD(a.date, day)) return "";
+  return a.years && k > 0 ? `${a.name} ${k}주년` : a.name;
+}
+function annivAlerts(roomId, st, members) {
+  if (!st) return;
+  const today = kstDate(now), ba = Number(st.builtinAlert ?? 1);
+  const items = (Array.isArray(st.annivs) ? st.annivs : []).filter(a => a && a.name && /^\d{4}-\d{2}-\d{2}$/.test(a.date || ""));
+  if (st.metDate) items.push({ id: "met", name: "우리", date: st.metDate, type: "count", years: true, alert: ba });
+  if (st.babyBirth) { const bn = st.babyName || "아기"; items.push(st.babyBirth > today ? { id: "baby", name: `${bn} 출산 예정일`, date: st.babyBirth, type: "once", alert: ba } : { id: "baby", name: bn, date: st.babyBirth, type: "count", baby: true, alert: ba }); }
+  const t = startMs(today, "09:00");
+  if (!(t > from && t <= now)) return;   // 하루 한 번, 오전 9시 실행에서만
+  for (const a of items) {
+    const b = Number(a.alert); if (!Number.isInteger(b) || b < 0 || b > 30) continue;
+    const day = addD(today, b), label = annivOn(a, day); if (!label) continue;
+    cyDue.push({ title: "🎉 기념일 알림", body: b === 0 ? `오늘은 ${label}이에요` : `${label}까지 ${b}일 남았어요 (${mdw(day)})`, tag: `an-${roomId}-${a.id}-${day}`, members });
+  }
+}
 function cycleAlerts(roomId, settings, members) {
   const cy = settings?.cyNoti;
   if (!cy || !cy.on || !/^\d{4}-\d{2}-\d{2}$/.test(cy.next || "") || !(cy.len >= 15 && cy.len <= 60)) return;
@@ -143,6 +173,7 @@ for (const room of roomsSnap.docs) {
   roomsCache[room.id] = map;
   groups.push({ roomId: room.id, events: Object.values(map), members, names: room.get("names") || {}, nicks: room.get("nicks") || {} });
   cycleAlerts(room.id, room.get("settings"), members);
+  annivAlerts(room.id, room.get("settings"), members);
   // 관계 기록 피드백: 파트너를 정한 달력방만, 지난 실행 이후 새로 온 피드백만 읽어요 (내용은 알림에 넣지 않아요)
   const rs = room.get("settings") || {};
   if (rs.cycleOn && rs.cyPartner) {

@@ -88,6 +88,7 @@ function renderCal() {
   const showLunar = lunarOn() && !!LUNAR_FMT;
   const cySt = cyOn() ? cycleCalc() : null;
   const inDays = cySt && inMine() ? new Set(IN.list.map(r => r.date)) : null;
+  const ans = annivItems();
   for (let w = 0; w < 6; w++) {
     const days = [];
     for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); days.push({ d, k: ymd(d) }); }
@@ -115,8 +116,9 @@ function renderCal() {
       const dots = [...new Set(single.map(e => e.tag))].slice(0, 4).map(t => `<span class="dot" style="background:${tagOf(t).c}"></span>`).join("");
       const cyT = cySt && cySt.map.get(k);
       const inT = inDays && inDays.has(k);
+      const anT = ans.length && ans.some(a => annivOn(a, k));
       const cls = ["cell", cyT && "cy-" + cyT, d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
-      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}${inT ? '<span class="in-dot" aria-hidden="true">♥</span>' : ""}</span></button>`;
+      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${anT ? ", 기념일" : ""}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}${inT ? '<span class="in-dot" aria-hidden="true">♥</span>' : ""}${anT ? '<span class="an-dot" aria-hidden="true">★</span>' : ""}</span></button>`;
     }
   }
   $("#grid").innerHTML = h;
@@ -125,10 +127,11 @@ function renderCal() {
   $("#dayLabel").textContent = S.sel === today ? `오늘, ${nice(S.sel)}` : nice(S.sel);
   const list = eventsOn(S.sel);
   const cyTxt = cySt ? cycleDayText(cySt, S.sel) : "";
+  const anLine = ans.map(a => annivOn(a, S.sel)).filter(Boolean).map(l => `<li class="item" data-go="set"><span class="bar" style="background:#f5a623"></span><span class="main"><span class="t">🎉 ${esc(l)}</span></span></li>`).join("");
   const inDay = inMine() ? IN.list.filter(r => r.date === S.sel) : [];
   const inLine = inDay.map(r => `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">♥ 관계 기록${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}</span></span></li>`).join("");
   const cyLine = cyTxt ? `<li class="item" data-go="cycle"><span class="bar" style="background:${CYC[cySt.map.get(S.sel)]}"></span><span class="main"><span class="t">${esc(cyTxt)}</span><br><span class="m">${esc(cyOwnerName() ? cyOwnerName() + "의 주기" : "주기")}</span></span></li>` : "";
-  $("#dayList").innerHTML = cyLine + inLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
+  $("#dayList").innerHTML = anLine + cyLine + inLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
   // 일정마다 가장 가까운 한 번만 보여 줘요 (매주 반복이 목록을 덮지 않게)
   const up = [], seen = new Set();
   for (let i = 0; i < 60 && up.length < 8; i++) {
@@ -777,6 +780,96 @@ async function sendFb(ev) {
   catch (e) { console.error(e); $("#fbErr").textContent = "보내지 못했어요. 다시 눌러 주세요."; }
 }
 
+/* ---------- 기념일·D-day ---------- */
+// 저장: 달력방 설정 annivs[{ id, name, date, type: yearly|once|count, lunar, years, alert }]
+// 처음 만난 날(metDate)과 아기 생일(babyBirth)은 따로 저장하지 않고 자동으로 100일·주년·돌을 계산해요.
+// 알림 서버도 같은 설정만 보고 계산하므로 읽는 문서가 늘지 않아요.
+const AN = { editing: null };
+const isLeapY = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const sameMD = (a, b) => { const A = a.slice(5), B = b.slice(5); return A === B || (A === "02-29" && B === "02-28" && !isLeapY(Number(b.slice(0, 4)))); };
+const anMile = n => (n % 100 === 0 && n <= 1000) || n % 1000 === 0;
+function annivItems() {
+  const st = S.settings, today = ymd(new Date()), ba = Number(st.builtinAlert ?? 1);
+  const out = (Array.isArray(st.annivs) ? st.annivs : []).filter(a => a && a.name && /^\d{4}-\d{2}-\d{2}$/.test(a.date || ""));
+  if (st.metDate) out.push({ id: "_met", name: "우리", date: st.metDate, type: "count", years: true, alert: ba, builtin: true });
+  if (st.babyBirth) {
+    const bn = st.babyName || "아기";
+    out.push(st.babyBirth > today ? { id: "_baby", name: `${bn} 출산 예정일`, date: st.babyBirth, type: "once", alert: ba, builtin: true }
+      : { id: "_baby", name: bn, date: st.babyBirth, type: "count", baby: true, alert: ba, builtin: true });
+  }
+  return out;
+}
+// 그날이 기념일이면 보여 줄 이름을, 아니면 "" (한국식으로 시작한 날을 1일로 세요: 100일 = 시작일 + 99일)
+function annivOn(a, day) {
+  if (day < a.date) return "";
+  if (a.type === "once") return day === a.date ? a.name : "";
+  const k = Number(day.slice(0, 4)) - Number(a.date.slice(0, 4));
+  if (a.type === "count") {
+    if (k > 0 && sameMD(a.date, day)) return a.baby ? (k === 1 ? `${a.name} 돌` : `${a.name} ${k}번째 생일`) : `${a.name} ${k}주년`;
+    const n = dayDiff(a.date, day) + 1;
+    return anMile(n) || (a.baby && n === 50) ? `${a.name} ${n}일` : "";
+  }
+  if (a.lunar ? !(day === a.date || lunarMatch({ date: a.date }, day, false)) : !sameMD(a.date, day)) return "";
+  return a.years && k > 0 ? `${a.name} ${k}주년` : a.name;
+}
+function annivNext(a, today) {
+  for (let i = 0; i <= 1100; i++) { const d = addDays(today, i), l = annivOn(a, d); if (l) return { day: d, label: l, left: i, a }; }
+  return null;
+}
+const dText = left => left === 0 ? "오늘" : `D-${left}`;
+function renderAnniv() {
+  const today = ymd(new Date()), items = annivItems();
+  const nx = items.map(a => annivNext(a, today)).filter(Boolean).sort((x, y) => x.left - y.left);
+  $("#annivStrip").innerHTML = nx.slice(0, 8).map(n => `<button type="button" class="an-chip${n.left === 0 ? " today" : ""}" data-an-go="${n.day}"><b>${dText(n.left)}</b>${esc(n.label)}</button>`).join("")
+    + `<button type="button" class="an-chip add" data-an-add>+ 기념일</button>`;
+  const own = items.filter(a => !a.builtin);
+  const TY = { yearly: "매년", once: "D-day", count: "D+" };
+  $("#annivList").innerHTML = own.length ? own.map(a => {
+    const n = annivNext(a, today), lu = a.lunar ? lunarOf(a.date) : null;
+    const when = a.lunar && lu ? `매년 음력 ${lu.m}월 ${lu.d}일` : `${TY[a.type] || ""} · ${nice(a.date)}`;
+    return `<li class="item" data-an="${esc(a.id)}"><span class="bar" style="background:#f5a623"></span><span class="main"><span class="t">${esc(a.name)}</span><br><span class="m">${esc(when)}${n ? ` · 다음 ${esc(md(n.day))} (${dText(n.left)})` : a.type === "once" ? ` · 지난 날 (D+${dayDiff(a.date, today)})` : ""}</span></span></li>`;
+  }).join("") : `<li class="empty-line">아직 추가한 기념일이 없어요.</li>`;
+  if (!document.activeElement?.closest?.("#annivBox")) $("#builtinAlert").value = String(S.settings.builtinAlert ?? 1);
+}
+function anTypeSel() { return (document.querySelector("#anType input:checked") || {}).value || "yearly"; }
+function anSync() {
+  const t = anTypeSel();
+  $("#anLunarRow").hidden = t !== "yearly" || !LUNAR_FMT; $("#anYearsRow").hidden = t !== "yearly";
+  const d = $("#anDate").value, lu = d && lunarOf(d);
+  $("#anHint").textContent = t === "yearly" && $("#anLunar").checked && lu ? `음력 ${lu.leap ? "윤" : ""}${lu.m}월 ${lu.d}일로 매년 챙겨요.${lu.leap ? " (윤달은 평달 같은 날로 챙겨요)" : ""}`
+    : t === "count" ? "시작한 날을 1일로 세서 100일·200일…1000일과 매년 주년을 알려 줘요." : t === "once" ? "그날까지 남은 날을 세요." : "";
+}
+function openAn(a) {
+  AN.editing = a || null;
+  $("#anTitle").textContent = a ? "기념일 고치기" : "기념일 추가";
+  $("#anPreset").hidden = !!a;
+  $("#anName").value = a?.name || ""; $("#anDate").value = a?.date || "";
+  document.querySelector(`#anType input[value="${a?.type || "yearly"}"]`).checked = true;
+  $("#anLunar").checked = !!a?.lunar; $("#anYears").checked = a ? !!a.years : true;
+  $("#anAlert").value = String(a?.alert ?? 1);
+  $("#anErr").textContent = ""; const del = $("#anDel"); del.hidden = !a; del.textContent = "삭제"; delete del.dataset.armed;
+  anSync(); $("#anDlg").showModal();
+}
+const AN_PRESET = {
+  wed: { name: "결혼기념일", type: "yearly", years: true, lunar: false },
+  bday: { name: "생일", type: "yearly", years: false, lunar: false },
+  parent: { name: "부모님 생신", type: "yearly", years: false, lunar: true },
+  dday: { name: "", type: "once", years: false, lunar: false }
+};
+async function saveAnnivs(list) { await S.store.saveSettings({ annivs: list }); }
+async function saveAn(ev) {
+  ev.preventDefault();
+  const name = $("#anName").value.trim(), date = $("#anDate").value, type = anTypeSel();
+  if (!name) { $("#anErr").textContent = "이름을 적어 주세요."; return; }
+  if (!date) { $("#anErr").textContent = "날짜를 골라 주세요."; return; }
+  const item = { id: AN.editing?.id || Math.random().toString(36).slice(2, 10), name, date, type,
+    lunar: type === "yearly" && $("#anLunar").checked && !!LUNAR_FMT, years: type === "yearly" && $("#anYears").checked, alert: Number($("#anAlert").value) };
+  const cur = Array.isArray(S.settings.annivs) ? S.settings.annivs : [];
+  const list = AN.editing ? cur.map(x => x.id === item.id ? item : x) : [...cur, item];
+  try { await saveAnnivs(list.slice(0, 40)); $("#anDlg").close(); }
+  catch (e) { console.error(e); $("#anErr").textContent = "저장하지 못했어요. 다시 눌러 주세요."; }
+}
+
 /* ---------- 탭 ---------- */
 function go(tab) {
   ["cal", "cycle", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
@@ -937,7 +1030,7 @@ function startData() {
   let loaded = false;
   const timer = setTimeout(() => { if (!loaded && S.store.mode === "firebase") notice("서버에 연결하는 중이에요. 인터넷 연결을 확인해 주세요."); }, 10000);
   S.unsubs.push(S.store.onEvents(list => { loaded = true; clearTimeout(timer); if (S.store.mode === "firebase") notice(""); S.events = list; renderCal(); }, onDataError));
-  S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderCal(); renderBaby(); renderCycle(); syncCyNoti(); }, onDataError));
+  S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderAnniv(); renderCal(); renderBaby(); renderCycle(); syncCyNoti(); }, onDataError));
   CY.loaded = false; S.cycles = [];
   if (S.store.onCycles) S.unsubs.push(S.store.onCycles(list => { S.cycles = list; CY.loaded = true; renderCal(); renderCycle(); syncCyNoti(); }, onDataError));
   IN.list = [];
@@ -984,6 +1077,29 @@ function bind() {
     if (dl) { if (dl.dataset.armed) { CH.remote = {}; S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); } else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
   });
   $("#addEv").addEventListener("click", () => openEv(null));
+  $("#annivAdd").addEventListener("click", () => openAn(null));
+  $("#annivList").addEventListener("click", e => { const it = e.target.closest("[data-an]"); if (it) openAn((S.settings.annivs || []).find(a => a.id === it.dataset.an)); });
+  $("#annivStrip").addEventListener("click", e => {
+    if (e.target.closest("[data-an-add]")) { openAn(null); return; }
+    const g = e.target.closest("[data-an-go]"); if (!g) return;
+    S.sel = g.dataset.anGo; const d = parse(S.sel); S.vy = d.getFullYear(); S.vm = d.getMonth(); renderCal();
+  });
+  $("#anPreset").addEventListener("click", e => {
+    const b = e.target.closest("[data-p]"); if (!b) return; const p = AN_PRESET[b.dataset.p];
+    $("#anName").value = p.name; document.querySelector(`#anType input[value="${p.type}"]`).checked = true;
+    $("#anLunar").checked = p.lunar; $("#anYears").checked = p.years; anSync(); (p.name ? $("#anDate") : $("#anName")).focus();
+  });
+  $("#anType").addEventListener("change", anSync); $("#anLunar").addEventListener("change", anSync); $("#anDate").addEventListener("change", anSync);
+  $("#anForm").addEventListener("submit", saveAn);
+  $("#anCancel").addEventListener("click", () => $("#anDlg").close());
+  $("#anDel").addEventListener("click", async e => {
+    const b = e.currentTarget;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; }
+    try { await saveAnnivs((S.settings.annivs || []).filter(a => a.id !== AN.editing.id)); $("#anDlg").close(); } catch { $("#anErr").textContent = "삭제하지 못했어요."; }
+  });
+  $("#builtinAlert").addEventListener("change", async e => {
+    try { await S.store.saveSettings({ builtinAlert: Number(e.target.value) }); $("#annivOk").textContent = "알림 설정을 저장했어요."; setTimeout(() => { $("#annivOk").textContent = ""; }, 2500); } catch {}
+  });
   $("#cyEmpty").addEventListener("submit", cyStart);
   $("#inAdd").addEventListener("click", () => openIn(null));
   $("#inForm").addEventListener("submit", saveIn);

@@ -50,6 +50,7 @@
 
   <main>
     <section id="tab-cal" class="tab">
+      <div class="an-strip" id="annivStrip" aria-label="다가오는 기념일"></div>
       <div class="month-bar">
         <button class="icon" id="prevM" type="button" aria-label="이전 달">‹</button>
         <h2 id="monthLabel"></h2>
@@ -186,6 +187,14 @@
         <button class="btn big" type="submit">저장하기</button>
         <p class="ok" id="setOk" role="status"></p>
       </form>
+      <div class="form" id="annivBox" style="margin-top:28px">
+        <h2>기념일·D-day</h2>
+        <p class="m" style="margin:0;color:var(--muted)">달력 맨 위에 가까운 순서로 보여 주고, 정한 날 아침 9시쯤 두 분 폰으로 알려 드려요. 위 '우리 정보'의 처음 만난 날과 아기 생일은 100일·주년·돌이 자동으로 계산돼요.</p>
+        <ul class="list" id="annivList"></ul>
+        <button class="btn big" type="button" id="annivAdd">기념일 추가</button>
+        <label>처음 만난 날·아기 기념일 알림<select id="builtinAlert"><option value="-1">받지 않기</option><option value="0">당일 아침</option><option value="1">1일 전</option><option value="3">3일 전</option><option value="7">7일 전</option></select></label>
+        <p class="ok" id="annivOk" role="status"></p>
+      </div>
       <div class="form" style="margin-top:28px">
         <h2>알림</h2>
         <p class="m" id="notiStatus" style="margin:0;color:var(--muted)"></p>
@@ -319,6 +328,35 @@
     </div>
     <p class="err" id="fbErr" role="alert"></p>
     <div class="actions"><span class="spacer"></span><button class="text-btn" type="button" id="fbCancel">닫기</button><button class="btn" type="submit" id="fbSend">보내기</button></div>
+  </form>
+</dialog>
+
+<dialog id="anDlg">
+  <form id="anForm" method="dialog" class="form">
+    <h2 id="anTitle">기념일 추가</h2>
+    <div class="tags an-preset" id="anPreset">
+      <button type="button" data-p="wed">💍 결혼기념일</button><button type="button" data-p="bday">🎂 생일</button><button type="button" data-p="parent">👵 부모님 생신 (음력)</button><button type="button" data-p="dday">⏳ D-day</button>
+    </div>
+    <label>이름<input id="anName" maxlength="20" required placeholder="결혼기념일"></label>
+    <label>날짜<input id="anDate" type="date" required></label>
+    <fieldset><legend>어떻게 셀까요</legend>
+      <div class="tags" id="anType">
+        <label><input type="radio" name="anType" value="yearly" checked><span>매년 돌아오는 날</span></label>
+        <label><input type="radio" name="anType" value="once"><span>그날까지 D-day</span></label>
+        <label><input type="radio" name="anType" value="count"><span>그날부터 D+ (100일 단위)</span></label>
+      </div>
+    </fieldset>
+    <label class="allday" id="anLunarRow"><input id="anLunar" type="checkbox"> 음력 날짜로 매년 챙기기</label>
+    <label class="allday" id="anYearsRow"><input id="anYears" type="checkbox"> 몇 주년인지 함께 보기</label>
+    <label>알림<select id="anAlert"><option value="-1">받지 않기</option><option value="0">당일 아침</option><option value="1">1일 전</option><option value="3">3일 전</option><option value="7">7일 전</option></select></label>
+    <p class="hint" id="anHint"></p>
+    <p class="err" id="anErr" role="alert"></p>
+    <div class="actions">
+      <button class="text-btn danger" id="anDel" type="button" hidden>삭제</button>
+      <span class="spacer"></span>
+      <button class="text-btn" type="button" id="anCancel">취소</button>
+      <button class="btn" type="submit">저장</button>
+    </div>
   </form>
 </dialog>
 
