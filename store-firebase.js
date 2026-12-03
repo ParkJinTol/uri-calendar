@@ -8,6 +8,9 @@
 const V = "10.12.2";
 const base = `https://www.gstatic.com/firebasejs/${V}`;
 
+// 개발자 = 처음 만든 달력방의 주인 (firestore.rules 의 isAdmin 과 같아요)
+const ADMIN_ROOM = "ks80HvZFRKJgCtT5rQbH";
+
 export async function createStore(config) {
   const { initializeApp } = await import(`${base}/firebase-app.js`);
   const A = await import(`${base}/firebase-auth.js`);
@@ -75,6 +78,20 @@ export async function createStore(config) {
     // 멤버 닉네임 (달력방 안에서 보이는 이름). 비우면 구글 이름으로 돌아가요
     setNick: (email, nick) => F.updateDoc(roomDoc, new F.FieldPath("nicks", String(email).toLowerCase()), nick ? nick.slice(0, 20) : F.deleteField()),
     myEmail,
+
+    /* ----- 베타 허가 (개발자가 허가한 계정만 들어올 수 있어요) ----- */
+    // allow/{이메일} 문서가 있으면 허가된 계정 (목록·추가·삭제는 개발자만).
+    // 허가 여부는 보안 규칙이 정해요: 허가되지 않은 계정은 달력방 목록을 읽을 수 없어요
+    async checkAccess() {
+      try { await F.getDocs(F.query(roomsCol, F.where("members", "array-contains", myEmail()), F.limit(1))); return true; }
+      catch (e) { return e?.code !== "permission-denied"; }
+    },
+    async isAdminNow() {
+      try { const d = await F.getDoc(F.doc(roomsCol, ADMIN_ROOM)); return d.exists() && d.data().owner === current?.uid; } catch { return false; }
+    },
+    onAllowList(cb, err) { return F.onSnapshot(F.collection(db, "allow"), s => cb(s.docs.map(d => ({ email: d.id, ...d.data() }))), err); },
+    allowAdd: email => F.setDoc(F.doc(db, "allow", cleanEmail(email)), { addedAt: F.serverTimestamp(), by: myEmail() }),
+    allowRemove: email => F.deleteDoc(F.doc(db, "allow", cleanEmail(email))),
 
     /* ----- 예전 데이터 옮기기 (한 번만) ----- */
     async legacyInfo() {

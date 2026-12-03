@@ -261,3 +261,12 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .noti-help summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--accent-ink)}
 .noti-help ul{margin:4px 0 0;padding-left:18px;display:grid;gap:8px;line-height:1.55}
 .noti-help b{color:var(--ink)}
+
+/* 베타 표시·허가 */
+.beta{display:inline-block;vertical-align:super;margin-left:4px;padding:1px 6px;border-radius:999px;font:700 10px/1.4 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.55)}
+.login .beta,.form .beta{color:var(--accent-ink);background:transparent;border-color:currentColor}
+.title-wrap{display:flex;align-items:flex-start;min-width:0}
+.title-wrap #title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate-mail{font-weight:700;font-size:17px;word-break:break-all;background:var(--soft,rgba(0,0,0,.05));border-radius:12px;padding:12px}
+.admin-add{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.admin-add input{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;color:var(--ink)}

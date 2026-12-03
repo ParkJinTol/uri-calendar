@@ -12,18 +12,31 @@ service cloud.firestore {
     function isUs() {
       return myEmail() in ['pjsjja34@gmail.com', 'kjj971003@gmail.com'];
     }
+    // 개발자 = 처음 만든 달력방의 주인
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == get(/databases/$(database)/documents/rooms/ks80HvZFRKJgCtT5rQbH).data.owner;
+    }
+    // 베타: 개발자가 허가한 계정(allow/{이메일})과 처음 두 계정만 쓸 수 있어요
+    function isAllowed() {
+      return isUs() || exists(/databases/$(database)/documents/allow/$(myEmail()));
+    }
     function isMember(rid) {
-      return myEmail() != '' && myEmail() in get(/databases/$(database)/documents/rooms/$(rid)).data.members;
+      return myEmail() != '' && isAllowed() && myEmail() in get(/databases/$(database)/documents/rooms/$(rid)).data.members;
+    }
+
+    match /allow/{email} {
+      allow get: if myEmail() != '' && (email == myEmail() || isAdmin());
+      allow list, create, update, delete: if isAdmin();
     }
 
     match /rooms/{rid} {
-      allow read: if myEmail() != '' && myEmail() in resource.data.members;
-      allow create: if myEmail() != ''
+      allow read: if myEmail() != '' && myEmail() in resource.data.members && isAllowed();
+      allow create: if myEmail() != '' && isAllowed()
         && request.resource.data.owner == request.auth.uid
         && myEmail() in request.resource.data.members
         && request.resource.data.members.size() <= 50;
       // 멤버는 초대·내보내기·이름·설정을 바꿀 수 있어요 (방 주인 정보는 바꿀 수 없음)
-      allow update: if myEmail() != '' && myEmail() in resource.data.members
+      allow update: if myEmail() != '' && myEmail() in resource.data.members && isAllowed()
         && request.resource.data.owner == resource.data.owner
         && request.resource.data.members.size() <= 50;
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;

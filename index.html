@@ -21,10 +21,21 @@
 <section id="login" class="login" hidden>
   <div class="login-card">
     <svg viewBox="0 0 120 120" class="login-mark" aria-hidden="true"><rect x="10" y="22" width="100" height="88" rx="18" fill="#fff"/><rect x="10" y="22" width="100" height="28" rx="18" fill="#ff5c8a"/><rect x="10" y="38" width="100" height="12" fill="#ff5c8a"/><rect x="32" y="10" width="10" height="24" rx="5" fill="#fff"/><rect x="78" y="10" width="10" height="24" rx="5" fill="#fff"/><path d="M60 96c-14-10-24-17-24-27 0-6 5-11 11-11 5 0 8 3 13 8 5-5 8-8 13-8 6 0 11 5 11 11 0 10-10 17-24 27z" fill="#2445c8"/></svg>
-    <h1>부부대공</h1>
+    <h1>부부대공 <span class="beta">beta</span></h1>
     <p>초대한 사람끼리만 보는 공유 달력이에요. 달력방에 초대된 구글 계정만 일정을 볼 수 있어요.</p>
     <button id="signin" class="btn big" type="button">구글 계정으로 시작하기</button>
     <p class="err" id="loginErr" role="alert"></p>
+  </div>
+</section>
+
+<section id="gate" class="login" hidden>
+  <div class="login-card">
+    <h1>부부대공 <span class="beta">beta</span></h1>
+    <p>지금은 베타 기간이라 개발자가 허가한 계정만 쓸 수 있어요.</p>
+    <p>아래 이메일을 개발자에게 알려 주시면 허가해 드려요. 허가된 뒤 다시 열면 바로 들어가져요.</p>
+    <p class="gate-mail" id="gateMail"></p>
+    <button id="gateRetry" class="btn big" type="button">다시 확인하기</button>
+    <button id="gateOut" class="text-btn" type="button">다른 계정으로 로그인</button>
   </div>
 </section>
 
@@ -42,7 +53,7 @@
 
 <div id="app" hidden>
   <header class="top">
-    <h1 id="title">부부대공</h1>
+    <h1 class="title-wrap"><span id="title">부부대공</span><span class="beta">beta</span></h1>
     <select id="roomSel" class="room-sel" aria-label="달력방 고르기" hidden></select>
     <span id="dday" class="chip" hidden></span>
   </header>
@@ -187,6 +198,13 @@
         <button class="btn big" type="submit">저장하기</button>
         <p class="ok" id="setOk" role="status"></p>
       </form>
+      <div class="form" id="adminBox" style="margin-top:28px" hidden>
+        <h2>베타 사용자 관리 <span class="beta">개발자</span></h2>
+        <p class="m" style="margin:0;color:var(--muted)">여기 추가한 구글 계정만 부부대공에 들어올 수 있어요. 이 칸은 개발자 계정에만 보여요.</p>
+        <ul class="list" id="allowList"></ul>
+        <div class="row2 admin-add"><input id="allowEmail" type="email" inputmode="email" autocomplete="off" placeholder="friend@gmail.com" aria-label="허가할 이메일"><button class="btn" type="button" id="allowAddBtn">허가하기</button></div>
+        <p class="err" id="allowErr" role="alert"></p>
+      </div>
       <div class="form" id="annivBox" style="margin-top:28px">
         <h2>기념일·D-day</h2>
         <p class="m" style="margin:0;color:var(--muted)">달력 맨 위에 가까운 순서로 보여 주고, 정한 날 아침 9시쯤 두 분 폰으로 알려 드려요. 위 '우리 정보'의 처음 만난 날과 아기 생일은 100일·주년·돌이 자동으로 계산돼요.</p>

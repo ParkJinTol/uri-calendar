@@ -26,6 +26,8 @@ export async function createStore() {
     useRoom() {}, roomId: () => "demo",
     onRoom(cb) { demoRoomCb = cb; cb(demoRoom); return () => {}; },
     async invite() {}, async removeMember() {}, async renameRoom() {}, myEmail: () => "me@example.com",
+    async isAdminNow() { return true; }, async checkAccess() { return true; },
+    onAllowList(cb) { cb([{ email: "friend@example.com" }]); return () => {}; }, async allowAdd() {}, async allowRemove() {},
     async setNick(email, nick) { demoRoom = { ...demoRoom, nicks: { ...demoRoom.nicks, [email]: nick || undefined } }; if (!nick) delete demoRoom.nicks[email]; demoRoomCb && demoRoomCb(demoRoom); },
     async legacyInfo() { return null; }, async migrateLegacy() { return "demo"; },
 

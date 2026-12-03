@@ -884,6 +884,25 @@ async function saveAn(ev) {
   catch (e) { console.error(e); $("#anErr").textContent = "저장하지 못했어요. 다시 눌러 주세요."; }
 }
 
+/* ---------- 베타 사용자 관리 (개발자만) ---------- */
+let allowUnsub = null;
+async function renderAdmin() {
+  const box = $("#adminBox");
+  const on = S.store?.mode === "firebase" && !!(await S.store.isAdminNow?.());
+  box.hidden = !on;
+  if (!on || allowUnsub) return;
+  allowUnsub = S.store.onAllowList(list => {
+    $("#allowList").innerHTML = list.length ? list.sort((a, b) => a.email.localeCompare(b.email)).map(a => `<li class="item"><span class="bar" style="background:var(--accent)"></span><span class="main"><span class="t">${esc(a.email)}</span></span><span class="when"><button type="button" class="text-btn danger" data-unallow="${esc(a.email)}">허가 취소</button></span></li>`).join("")
+      : `<li class="empty-line">아직 따로 허가한 계정이 없어요. (처음부터 쓰던 두 계정은 늘 허가돼요)</li>`;
+  }, e => { $("#allowErr").textContent = "목록을 불러오지 못했어요. 보안 규칙이 적용될 때까지 1분쯤 기다려 주세요."; console.warn(e); });
+}
+async function allowAddNow() {
+  const v = $("#allowEmail").value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { $("#allowErr").textContent = "이메일을 확인해 주세요."; return; }
+  try { await S.store.allowAdd(v); $("#allowEmail").value = ""; $("#allowErr").textContent = ""; }
+  catch (e) { console.error(e); $("#allowErr").textContent = "허가하지 못했어요. 다시 눌러 주세요."; }
+}
+
 /* ---------- 탭 ---------- */
 function go(tab) {
   ["cal", "cycle", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
@@ -1091,6 +1110,13 @@ function bind() {
     if (dl) { if (dl.dataset.armed) { CH.remote = {}; S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); } else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
   });
   $("#addEv").addEventListener("click", () => openEv(null));
+  $("#allowAddBtn").addEventListener("click", allowAddNow);
+  $("#allowEmail").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); allowAddNow(); } });
+  $("#allowList").addEventListener("click", async e => {
+    const b = e.target.closest("[data-unallow]"); if (!b) return;
+    if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 취소"; return; }
+    try { await S.store.allowRemove(b.dataset.unallow); } catch { $("#allowErr").textContent = "취소하지 못했어요."; }
+  });
   $("#annivAdd").addEventListener("click", () => openAn(null));
   $("#annivList").addEventListener("click", e => { const it = e.target.closest("[data-an]"); if (it) openAn((S.settings.annivs || []).find(a => a.id === it.dataset.an)); });
   $("#annivStrip").addEventListener("click", e => {
@@ -1201,14 +1227,26 @@ async function main() {
   S.store.onAuth(u => {
     $("#boot").hidden = true;
     if (u) {
-      $("#login").hidden = true; $("#app").hidden = false;   // 달력방 목록이 오면 필요할 때 설정 화면으로 바뀌어요
+      $("#login").hidden = true;
+      enterIfAllowed(u);
+    } else { $("#gate").hidden = true; if (S.roomsUnsub) { S.roomsUnsub(); S.roomsUnsub = null; } stopData(); S.rooms = []; $("#app").hidden = true; $("#setup").hidden = true; $("#login").hidden = false; }
+  });
+  async function enterIfAllowed(u) {
+    // 베타: 개발자가 허가한 계정만 들어와요
+    if (S.store.checkAccess && !(await S.store.checkAccess())) {
+      $("#app").hidden = true; $("#setup").hidden = true; $("#gate").hidden = false;
+      $("#gateMail").textContent = u.email || ""; return;
+    }
+    $("#gate").hidden = true; $("#app").hidden = false;   // 달력방 목록이 오면 필요할 때 설정 화면으로 바뀌어요
       $("#acctLine").textContent = S.store.mode === "demo" ? "미리보기 모드 (로그인 없음)" : `${u.name} (${u.email})로 로그인됨`;
       if (S.roomsUnsub) S.roomsUnsub();
       S.roomsUnsub = S.store.onRooms(onRoomsChanged, onDataError);
       renderNoti();
       if (S.store.mode === "firebase" && "Notification" in window && Notification.permission === "granted") { try { if (localStorage.getItem("uri-push") === "1") S.store.enablePush().catch(() => {}); } catch {} }
-    } else { if (S.roomsUnsub) { S.roomsUnsub(); S.roomsUnsub = null; } stopData(); S.rooms = []; $("#app").hidden = true; $("#setup").hidden = true; $("#login").hidden = false; }
-  });
+      renderAdmin();
+  }
+  $("#gateRetry").addEventListener("click", () => enterIfAllowed({ email: $("#gateMail").textContent }));
+  $("#gateOut").addEventListener("click", () => S.store.signOut?.());
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     // 새 버전이 올라오면 바로 받아서 한 번 새로고침해요
     const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
