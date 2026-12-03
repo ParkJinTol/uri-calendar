@@ -526,6 +526,17 @@ async function enableNoti() {
   finally { on.disabled = false; }
 }
 async function testNoti() {
+  if (S.store?.testPush) {
+    const b = $("#notiTest"); b.disabled = true;
+    $("#notiStatus").textContent = "시험 알림을 요청하는 중이에요…";
+    try {
+      await S.store.testPush();
+      $("#notiStatus").textContent = "요청했어요. 1분 안에 '부부대공 알림 시험' 알림이 오면 정상이에요. 앱을 닫거나 화면을 꺼 두고 기다려 보세요. 안 오면 아래 안내를 확인해 주세요.";
+      $("#notiHelp").hidden = false;
+    } catch (e) { console.error(e); $("#notiStatus").textContent = `시험 알림을 요청하지 못했어요. (${String(e?.code || e?.message || e).slice(0, 60)})`; }
+    finally { b.disabled = false; }
+    return;
+  }
   try { const reg = await navigator.serviceWorker.ready; await reg.showNotification("부부대공", { body: "알림이 이렇게 보여요.", icon: "icons/icon-192.png", tag: "test" }); }
   catch { $("#notiStatus").textContent = "시험 알림을 띄우지 못했어요."; }
 }

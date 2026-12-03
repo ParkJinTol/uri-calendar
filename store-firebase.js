@@ -132,7 +132,13 @@ export async function createStore(config) {
       if (!token) throw new Error("no-token");
       const id = token.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 400);
       await F.setDoc(F.doc(db, "devices", id), { token, uid: current?.uid || "", email: myEmail(), name: current?.name || "", ua: navigator.userAgent.slice(0, 200), updatedAt: F.serverTimestamp() });
-      return true;
+      try { localStorage.setItem("uri-dev-id", id); } catch {}
+      return id;
+    },
+    // 진짜 서버 알림 시험: 이 폰 기기 문서에 시험 요청을 남기면 1분 안에 알림 서버가 이 폰으로만 보내요
+    async testPush() {
+      const id = await this.enablePush();
+      await F.updateDoc(F.doc(db, "devices", id), { testAt: F.serverTimestamp() });
     },
     /* ----- 주기 기록 ----- */
     onCycles(cb, err) { return F.onSnapshot(cyCol, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },

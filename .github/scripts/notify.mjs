@@ -228,6 +228,10 @@ for (const g of groups) for (const e of g.events) {
 }
 
 due.push(...cyDue);
+// 설정 탭의 "알림 시험 보내기": 그 폰에만 진짜 서버 알림을 보내요 (요청이 없으면 읽기 1번)
+const testSnap = await db.collection("devices").where("testAt", ">", Timestamp.fromMillis(from)).get(); reads += Math.max(1, testSnap.size);
+const testIds = new Set(testSnap.docs.filter(d => ms(d.get("testAt")) <= now).map(d => d.id));
+if (testIds.size) due.push({ title: "부부대공 알림 시험", body: "✅ 알림이 잘 도착했어요. 일정 알림도 이렇게 와요.", tag: `test-${now}`, devIds: testIds });
 // 요약본에 남아 있지만 그사이 지워진 일정이면 알림을 보내지 않아요 (보내기 직전에 한 번 확인)
 for (const n of due) if (n.check) { reads++; if (!(await db.doc(n.check).get()).exists) n.skip = true; }
 let sent = 0, removed = 0;
@@ -241,13 +245,16 @@ if (due.some(n => !n.skip)) {
       const token = dev.get("token");
       if (!token || gone.has(dev.id)) continue;
       const email = String(dev.get("email") || "").toLowerCase();
+      if (n.devIds && !n.devIds.has(dev.id)) continue;
       if (n.members && !n.members.has(email)) continue;      // 그 달력방 멤버가 아닌 폰에는 보내지 않아요
       if ((n.skipUid && dev.get("uid") === n.skipUid) || (n.skipEmail && email === n.skipEmail)) continue;   // 등록한 본인 폰에는 보내지 않아요
       try {
         await sendPush({
           token,
           webpush: {
-            notification: { title: n.title, body: n.body, icon: `${APP}icons/icon-192.png`, badge: `${APP}icons/icon-192.png`, tag: n.tag },
+            // Urgency high: 안드로이드 절전(Doze) 중에도 바로 깨워서 보여 줘요. TTL: 폰이 꺼져 있어도 하루 동안은 기다렸다 전달해요
+            headers: { Urgency: "high", TTL: "86400" },
+            notification: { title: n.title, body: n.body, icon: `${APP}icons/icon-192.png`, badge: `${APP}icons/icon-192.png`, tag: n.tag, requireInteraction: false, renotify: true },
             fcm_options: { link: APP }
           }
         });
@@ -260,6 +267,13 @@ if (due.some(n => !n.skip)) {
       }
     }
   }
+}
+if (process.env.DIAG) {
+  const devs = (await db.collection("devices").get()).docs;
+  const mask = e => e ? e.replace(/^(.{2}).*(@.*)$/, "$1***$2") : "(없음)";
+  console.log(`DIAG devices ${devs.length}`);
+  for (const d of devs) { const ua = String(d.get("ua") || ""); console.log(`DIAG dev ${mask(d.get("email"))} updated ${new Date(ms(d.get("updatedAt"))).toISOString()} ${/iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : "PC"} ${/wv\)|; wv/.test(ua) ? "webview" : ""} ${ua.match(/(Chrome|CriOS|Version)\/[\d.]+/)?.[0] || ""}`); }
+  for (const g of groups) { const up = g.events.filter(e => (e.reminders || []).length).length; console.log(`DIAG room ${g.roomId} members ${g.members ? [...g.members].map(mask).join(",") : "-"} events ${g.events.length} withReminders ${up}`); }
 }
 await metaRef.set({ lastRun: now }, { merge: true });
 console.log(`checked ${checked} events in ${groups.length} groups (${fullSync ? "full" : "changes " + changedDocs}), reads ~${reads + 3}, due ${due.length} (new ${added}, cycle ${cyDue.length}), sent ${sent}, removed devices ${removed}`);

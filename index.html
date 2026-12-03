@@ -199,7 +199,17 @@
         <h2>알림</h2>
         <p class="m" id="notiStatus" style="margin:0;color:var(--muted)"></p>
         <button class="btn big" type="button" id="notiOn">이 폰에서 알림 받기</button>
-        <button class="text-btn" type="button" id="notiTest" hidden>이 폰에 시험 알림 띄워 보기</button>
+        <button class="text-btn" type="button" id="notiTest" hidden>서버에서 시험 알림 보내기</button>
+        <details class="noti-help" id="notiHelp">
+          <summary>알림이 안 오거나 늦게 올 때</summary>
+          <ul>
+            <li><b>안드로이드:</b> 폰 설정 → 애플리케이션 → 부부대공(없으면 Chrome) → 알림 → 허용.</li>
+            <li><b>삼성 갤럭시 절전:</b> 설정 → 배터리 → 백그라운드 사용 제한 → '사용하지 않는 앱 절전'을 끄고, '절전 예외 앱'에 Chrome(또는 부부대공)을 넣어 주세요. 이게 가장 흔한 원인이에요.</li>
+            <li><b>배터리 최적화:</b> 앱 정보 → 배터리 → '제한 없음'으로 바꿔 주세요.</li>
+            <li><b>아이폰:</b> 사파리에서 공유 → '홈 화면에 추가'로 만든 아이콘으로 열어야 알림이 와요(iOS 16.4 이상). 집중 모드가 켜져 있으면 안 보일 수 있어요.</li>
+            <li>설정을 바꾼 뒤에는 위 '알림 다시 연결하기'를 한 번 누르고 시험 알림을 다시 보내 보세요.</li>
+          </ul>
+        </details>
       </div>
       <div class="form" style="margin-top:28px">
         <h2>화면</h2>

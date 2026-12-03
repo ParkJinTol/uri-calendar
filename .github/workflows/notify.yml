@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/5 * * * *"     # 5분마다 (GitHub 사정에 따라 몇 분 늦어질 수 있어요)
   workflow_dispatch:
+    inputs:
+      diag:
+        description: "기기·알림 상태 점검 출력"
+        required: false
+        default: ""
 
 permissions:
   contents: write     # 저장소가 오래 조용하면 예약 실행이 멈추지 않게 가끔 빈 기록을 남겨요
@@ -35,6 +40,8 @@ jobs:
 
       - name: Send due reminders
         run: node .github/scripts/notify.mjs
+        env:
+          DIAG: ${{ inputs.diag }}
 
       - name: Keep schedule alive
         run: |

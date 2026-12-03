@@ -257,3 +257,7 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .an-dot{font-size:9px;line-height:7px;color:#f5a623}
 .an-preset button{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 #anType span{color:var(--ink)}
+.noti-help{font-size:14px;color:var(--muted)}
+.noti-help summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--accent-ink)}
+.noti-help ul{margin:4px 0 0;padding-left:18px;display:grid;gap:8px;line-height:1.55}
+.noti-help b{color:var(--ink)}
