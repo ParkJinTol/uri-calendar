@@ -13,10 +13,11 @@ for (const ev of text.split("BEGIN:VEVENT").slice(1)) {
   seen.push(`${d} ${name} | ${desc.slice(0, 30)}`);
   if (!/공휴일/.test(desc) || /^기념일/.test(desc.trim())) continue;   // 기념일(쉬지 않는 날)은 빼요
   const day = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
-  out[day] = out[day] ? `${out[day]}·${name}` : name;
+  const nm = name.replace(/^쉬는 날\s*(.+)$/, "대체공휴일($1)").replace(/^새해첫날$/, "신정").replace(/^크리스마스$/, "성탄절");
+  out[day] = out[day] ? `${out[day]}·${nm}` : nm;
 }
 console.log("events", seen.length, "holidays", Object.keys(out).length);
-seen.sort().slice(0, 400).forEach(l => console.log(l));
+if (process.env.VERBOSE) seen.sort().forEach(l => console.log(l));
 if (Object.keys(out).length < 10) { console.log("too few, skip"); process.exit(0); }
 const sorted = Object.fromEntries(Object.entries(out).sort());
 const prev = existsSync("holidays.json") ? JSON.parse(readFileSync("holidays.json", "utf8")).days : null;

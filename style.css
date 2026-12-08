@@ -270,3 +270,7 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .gate-mail{font-weight:700;font-size:17px;word-break:break-all;background:var(--soft,rgba(0,0,0,.05));border-radius:12px;padding:12px}
 .admin-add{grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .admin-add input{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;color:var(--ink)}
+
+/* 공휴일: 날짜 숫자 빨간색 + 작은 이름 */
+.cell.hol:not(.today) .n{color:#e0435a}
+.cell .hn{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:9.5px;line-height:1.1;color:#e0435a;margin-top:-1px;letter-spacing:-.02em}

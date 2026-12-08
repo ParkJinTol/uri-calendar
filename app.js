@@ -1,4 +1,5 @@
 import { firebaseConfig } from "./firebase-config.js";
+import { ruleHolidays } from "./holidays-rules.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -117,8 +118,9 @@ function renderCal() {
       const cyT = cySt && cySt.map.get(k);
       const inT = inDays && inDays.has(k);
       const anT = ans.length && ans.some(a => annivOn(a, k));
-      const cls = ["cell", cyT && "cy-" + cyT, d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
-      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${anT ? ", 기념일" : ""}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}${inT ? '<span class="in-dot" aria-hidden="true">♥</span>' : ""}${anT ? '<span class="an-dot" aria-hidden="true">★</span>' : ""}</span></button>`;
+      const hol = holidayOf(k);
+      const cls = ["cell", hol && "hol", cyT && "cy-" + cyT, d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
+      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${hol ? `, ${hol}` : ""}${anT ? ", 기념일" : ""}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${hol ? `<span class="hn">${esc(holShort(hol))}</span>` : ""}${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}${inT ? '<span class="in-dot" aria-hidden="true">♥</span>' : ""}${anT ? '<span class="an-dot" aria-hidden="true">★</span>' : ""}</span></button>`;
     }
   }
   $("#grid").innerHTML = h;
@@ -127,11 +129,13 @@ function renderCal() {
   $("#dayLabel").textContent = S.sel === today ? `오늘, ${nice(S.sel)}` : nice(S.sel);
   const list = eventsOn(S.sel);
   const cyTxt = cySt ? cycleDayText(cySt, S.sel) : "";
+  const holT = holidayOf(S.sel);
+  const holLine = holT ? `<li class="item"><span class="bar" style="background:#e0435a"></span><span class="main"><span class="t">🇰🇷 ${esc(holT)}</span><br><span class="m">공휴일</span></span></li>` : "";
   const anLine = ans.map(a => annivOn(a, S.sel)).filter(Boolean).map(l => `<li class="item" data-go="set"><span class="bar" style="background:#f5a623"></span><span class="main"><span class="t">🎉 ${esc(l)}</span></span></li>`).join("");
   const inDay = inMine() ? IN.list.filter(r => r.date === S.sel) : [];
   const inLine = inDay.map(r => `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">♥ 관계 기록${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}</span></span></li>`).join("");
   const cyLine = cyTxt ? `<li class="item" data-go="cycle"><span class="bar" style="background:${CYC[cySt.map.get(S.sel)]}"></span><span class="main"><span class="t">${esc(cyTxt)}</span><br><span class="m">${esc(cyOwnerName() ? cyOwnerName() + "의 주기" : "주기")}</span></span></li>` : "";
-  $("#dayList").innerHTML = anLine + cyLine + inLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
+  $("#dayList").innerHTML = holLine + anLine + cyLine + inLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
   // 일정마다 가장 가까운 한 번만 보여 줘요 (매주 반복이 목록을 덮지 않게)
   const up = [], seen = new Set();
   for (let i = 0; i < 60 && up.length < 8; i++) {
@@ -793,6 +797,25 @@ async function sendFb(ev) {
   try { await S.store.sendFeedback(IN.fbFor.id, { rate: IN.rate, tags, text }); $("#fbDlg").close(); }
   catch (e) { console.error(e); $("#fbErr").textContent = "보내지 못했어요. 다시 눌러 주세요."; }
 }
+
+/* ---------- 대한민국 공휴일 ----------
+   holidays.json(매주 자동 갱신, 선거일·임시공휴일 포함)과 자체 계산(대체공휴일 포함)을 합쳐요.
+   둘 다 있는 날은 holidays.json 이름을 써요. */
+const HOL = { json: {}, cache: new Map() };
+fetch("holidays.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(j => {
+  if (j && j.days) { HOL.json = j.days; HOL.cache.clear(); if (S.store) renderCal(); }
+}).catch(() => {});
+function holidaysOf(year) {
+  if (HOL.cache.has(year)) return HOL.cache.get(year);
+  const m = { ...ruleHolidays(year, LUNAR_FMT ? lunarOf : null) };
+  for (const [d, n] of Object.entries(m)) if (n === "대체공휴일") m[d] = "대체공휴일";
+  for (const [d, n] of Object.entries(HOL.json)) if (d.startsWith(year + "-")) m[d] = n;
+  HOL.cache.set(year, m); return m;
+}
+// 달력 칸에 들어가도록 짧게 (전체 이름은 아래 목록에 보여요)
+const HOL_SHORT = { "부처님오신날": "석가탄신일", "설날 연휴": "설 연휴", "추석 연휴": "추석 연휴", "크리스마스": "성탄절", "새해첫날": "신정" };
+function holShort(n) { const f = n.split("·")[0]; return /^(대체공휴일|쉬는 날)/.test(f) ? "대체공휴일" : (HOL_SHORT[f] || f); }
+const holidayOf = day => holidaysOf(Number(day.slice(0, 4)))[day] || "";
 
 /* ---------- 기념일·D-day ---------- */
 // 저장: 달력방 설정 annivs[{ id, name, date, type: yearly|once|count, lunar, years, alert }]
