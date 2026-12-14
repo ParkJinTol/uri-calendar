@@ -68,6 +68,14 @@
         <button class="icon" id="nextM" type="button" aria-label="다음 달">›</button>
         <button class="text-btn" id="todayBtn" type="button">오늘</button>
       </div>
+      <div class="search-bar">
+        <input id="evSearch" type="search" inputmode="search" autocomplete="off" placeholder="일정 검색 (제목·메모·태그)" aria-label="일정 검색">
+        <button class="text-btn" id="evSearchClear" type="button" hidden>지우기</button>
+      </div>
+      <div id="searchBox" hidden>
+        <h3 class="sub search-head" id="searchHead" role="status"></h3>
+        <ul class="list" id="searchList"></ul>
+      </div>
       <div class="grid" id="grid" role="grid" aria-label="달력"></div>
       <div class="legend" id="legend"></div>
       <div class="day-head"><h3 id="dayLabel"></h3><button class="btn" id="addEv" type="button">일정 추가</button></div>

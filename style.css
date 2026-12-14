@@ -274,3 +274,10 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 /* 공휴일: 날짜 숫자 빨간색 + 작은 이름 */
 .cell.hol:not(.today) .n{color:#e0435a}
 .cell .hn{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:9.5px;line-height:1.1;color:#e0435a;margin-top:-1px;letter-spacing:-.02em}
+
+/* 일정 검색 */
+.search-bar{display:flex;gap:4px;align-items:center;margin-bottom:10px}
+.search-bar input{flex:1;min-width:0}
+.search-bar .text-btn{flex:none}
+.search-head{margin-top:6px}
+#searchBox{margin-bottom:14px}
