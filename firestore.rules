@@ -3,6 +3,7 @@ rules_version = '2';
 // - 달력방(rooms)은 members 목록에 있는 이메일로 로그인한 사람만 읽고 쓸 수 있어요.
 // - 예전 구조(events, babylogs, meta)는 처음 쓰던 두 계정만 (새 달력방으로 옮기기용).
 // Firebase 콘솔 > Firestore > 규칙 에 이 내용을 그대로 붙여 넣고 '게시'하면 적용돼요.
+// (저장소에 이 파일을 고치는 것만으로는 실제 Firebase에 자동 배포되지 않아요.)
 service cloud.firestore {
   match /databases/{database}/documents {
     function myEmail() {
@@ -24,40 +25,211 @@ service cloud.firestore {
       return myEmail() != '' && isAllowed() && myEmail() in get(/databases/$(database)/documents/rooms/$(rid)).data.members;
     }
 
+    /* ----- 스키마 검증 도우미 -----
+       클라이언트(app.js·store-firebase.js)가 실제로 쓰는 필드·타입만 허용해요.
+       길이 제한은 화면 입력 제한보다 넉넉하게 잡아서 기존 기록이 막히지 않게 했어요. */
+    function isStr(v, max) { return v is string && v.size() <= max; }
+    // 필드가 없으면 통과, 있으면 문자열+길이 검사
+    function optStr(d, k, max) { return !(k in d) || isStr(d[k], max); }
+    function optNum(d, k, lo, hi) { return !(k in d) || (d[k] is number && d[k] >= lo && d[k] <= hi); }
+    function optBool(d, k) { return !(k in d) || d[k] is bool; }
+    // 날짜 문자열 "2026-12-15" 또는 빈 문자열
+    function isDateStr(v) { return v is string && (v == '' || v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')); }
+    function optDate(d, k) { return !(k in d) || isDateStr(d[k]); }
+    // 시간 문자열 "09:30" 또는 빈 문자열
+    function optTime(d, k) {
+      return !(k in d) || (d[k] is string && (d[k] == '' || d[k].matches('^[0-9]{2}:[0-9]{2}$')));
+    }
+    // 작성자 도장 (store-firebase.js stamp())
+    function validStamp(d) {
+      return optStr(d, 'byUid', 128) && optStr(d, 'byName', 100)
+        && optStr(d, 'byEmail', 254)
+        && (!('updatedAt' in d) || d.updatedAt is timestamp)
+        && (!('createdAt' in d) || d.createdAt is timestamp);
+    }
+
+    // 달력방 설정(settings): 화면에서 쓰는 키의 타입·길이 검사
+    // (예전 설정 옮기기에서 넘어온 키가 있을 수 있어 키 목록 자체는 막지 않고 개수만 제한해요)
+    function validSettings(s) {
+      return s is map && s.size() <= 40
+        && optStr(s, 'labA', 50) && optStr(s, 'labB', 50)
+        && optDate(s, 'metDate') && optDate(s, 'babyBirth')
+        && optStr(s, 'babyName', 50)
+        && optNum(s, 'defRem', -1, 100000) && optNum(s, 'builtinAlert', -1, 100)
+        && optBool(s, 'cycleOn') && optBool(s, 'cyOvul')
+        && optStr(s, 'cycleOwner', 254) && optStr(s, 'cyPartner', 254)
+        && optStr(s, 'cyTo', 20) && optStr(s, 'cyFbFrom', 20)
+        && optNum(s, 'cycleLen', 1, 365) && optNum(s, 'periodLen', 1, 60)
+        && optNum(s, 'cyBefore', -1, 60)
+        && (!('annivs' in s) || (s.annivs is list && s.annivs.size() <= 40))
+        && (!('cyNoti' in s) || (s.cyNoti is map && s.cyNoti.size() <= 12));
+    }
+
+    // 일정: title, date, endDate, time, timeEnd, repeat, memo, tag, reminders + 도장
+    function validEvent(d) {
+      return d.keys().hasOnly(['title', 'date', 'endDate', 'time', 'timeEnd', 'repeat',
+          'memo', 'tag', 'reminders', 'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+        && optStr(d, 'title', 200) && optDate(d, 'date') && optDate(d, 'endDate')
+        && optTime(d, 'time') && optTime(d, 'timeEnd')
+        && (!('repeat' in d) || d.repeat in ['none', 'weekly', 'monthly', 'yearly', 'lunar', 'lunarMonthly'])
+        && optStr(d, 'memo', 2000) && optStr(d, 'tag', 30)
+        && (!('reminders' in d) || (d.reminders is list && d.reminders.size() <= 20))
+        && validStamp(d);
+    }
+    // 육아 기록: type, at, amount, note + 도장
+    function validBabyLog(d) {
+      return d.keys().hasOnly(['type', 'at', 'amount', 'note',
+          'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+        && (!('type' in d) || d.type in ['feed', 'diaper', 'sleep', 'health', 'memo'])
+        && optStr(d, 'at', 40) && optStr(d, 'amount', 100) && optStr(d, 'note', 1000)
+        && validStamp(d);
+    }
+    // 주기 기록: start, end + 도장
+    function validCycle(d) {
+      return d.keys().hasOnly(['start', 'end',
+          'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+        && optDate(d, 'start') && optDate(d, 'end')
+        && validStamp(d);
+    }
+    // 관계 기록 피드백 한 칸: rate, tags, text, at
+    function validFeedback(fb) {
+      return fb is map
+        && fb.keys().hasOnly(['rate', 'tags', 'text', 'at'])
+        && optNum(fb, 'rate', 0, 5)
+        && (!('tags' in fb) || (fb.tags is list && fb.tags.size() <= 16))
+        && optStr(fb, 'text', 1000)
+        && (!('at' in fb) || fb.at is timestamp);
+    }
+    // 관계 기록: date, time, prot, note, who, feedback, fbAt, fbBy + 도장
+    // 피드백 칸 검사는 두 사람 이메일이 정해져 있어 그 두 칸만 검사해요
+    // (다른 이메일 칸은 update 규칙의 "자기 칸만" 검사가 막아 줘요)
+    function validIntimacy(d) {
+      return d.keys().hasOnly(['date', 'time', 'prot', 'note', 'who', 'feedback',
+          'fbAt', 'fbBy', 'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+        && optDate(d, 'date') && optTime(d, 'time')
+        && (!('prot' in d) || (d.prot is list && d.prot.size() <= 8))
+        && optStr(d, 'note', 1000)
+        && (!('feedback' in d) || (d.feedback is map && d.feedback.size() <= 2
+            && (!('pjsjja34@gmail.com' in d.feedback) || validFeedback(d.feedback['pjsjja34@gmail.com']))
+            && (!('kjj971003@gmail.com' in d.feedback) || validFeedback(d.feedback['kjj971003@gmail.com']))))
+        && (!('fbAt' in d) || d.fbAt is timestamp)
+        && optStr(d, 'fbBy', 254)
+        && validStamp(d);
+    }
+
     match /allow/{email} {
       allow get: if myEmail() != '' && (email == myEmail() || isAdmin());
-      allow list, create, update, delete: if isAdmin();
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['addedAt', 'by'])
+        && (!('addedAt' in request.resource.data) || request.resource.data.addedAt is timestamp)
+        && optStr(request.resource.data, 'by', 254);
     }
 
     match /rooms/{rid} {
       allow read: if myEmail() != '' && myEmail() in resource.data.members && isAllowed();
       allow create: if myEmail() != '' && isAllowed()
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'ownerEmail', 'members',
+            'names', 'nicks', 'settings', 'createdAt'])
         && request.resource.data.owner == request.auth.uid
+        && optStr(request.resource.data, 'ownerEmail', 254)
+        && isStr(request.resource.data.name, 50)
+        && request.resource.data.members is list
         && myEmail() in request.resource.data.members
-        && request.resource.data.members.size() <= 50;
-      // 멤버는 초대·내보내기·이름·설정을 바꿀 수 있어요 (방 주인 정보는 바꿀 수 없음)
+        && request.resource.data.members.size() <= 50
+        && (!('names' in request.resource.data) || (request.resource.data.names is map
+            && request.resource.data.names.size() <= 50))
+        && (!('settings' in request.resource.data) || validSettings(request.resource.data.settings))
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp);
+      // 멤버는 초대·내보내기·이름·설정을 바꿀 수 있어요. 단,
+      // - 방 주인(owner/ownerEmail)은 바꿀 수 없고, 주인은 내보낼 수도 없어요
+      // - 한 번에 한 명씩만 초대/내보내기 (화면 동작과 같아요)
+      // - 이름(names)·닉네임(nicks)은 자기 칸만 바꿀 수 있어요
+      // - 새 필드를 만들 수 없어요 (기존 문서에 있던 필드는 그대로 둬도 돼요)
       allow update: if myEmail() != '' && myEmail() in resource.data.members && isAllowed()
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'members', 'names', 'nicks', 'settings'])
         && request.resource.data.owner == resource.data.owner
-        && request.resource.data.members.size() <= 50;
+        && request.resource.data.get('ownerEmail', '') == resource.data.get('ownerEmail', '')
+        && isStr(request.resource.data.name, 50)
+        && request.resource.data.members is list
+        && request.resource.data.members.size() >= 1
+        && request.resource.data.members.size() <= 50
+        && request.resource.data.members.toSet().difference(resource.data.members.toSet()).size() <= 1
+        && resource.data.members.toSet().difference(request.resource.data.members.toSet()).size() <= 1
+        && (resource.data.get('ownerEmail', '') == ''
+            || resource.data.ownerEmail in request.resource.data.members)
+        && request.resource.data.get('names', {}).diff(resource.data.get('names', {}))
+            .affectedKeys().hasOnly([myEmail()])
+        && request.resource.data.get('nicks', {}).diff(resource.data.get('nicks', {}))
+            .affectedKeys().hasOnly([myEmail()])
+        && (!('names' in request.resource.data) || (request.resource.data.names is map
+            && request.resource.data.names.size() <= 50))
+        && (!('nicks' in request.resource.data) || (request.resource.data.nicks is map
+            && request.resource.data.nicks.size() <= 50))
+        && (!('settings' in request.resource.data) || validSettings(request.resource.data.settings));
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
 
-      match /{sub}/{doc} {
-        allow read, write: if sub != 'intimacy' && isMember(rid);
+      match /events/{doc} {
+        allow read, delete: if isMember(rid);
+        allow create: if isMember(rid)
+          && request.resource.data.keys().hasAll(['title', 'date'])
+          && validEvent(request.resource.data);
+        allow update: if isMember(rid) && validEvent(request.resource.data);
+      }
+      match /babylogs/{doc} {
+        allow read, delete: if isMember(rid);
+        allow create: if isMember(rid)
+          && request.resource.data.keys().hasAll(['type', 'at'])
+          && validBabyLog(request.resource.data);
+        allow update: if isMember(rid) && validBabyLog(request.resource.data);
+      }
+      match /cycles/{doc} {
+        allow read, delete: if isMember(rid);
+        allow create: if isMember(rid)
+          && request.resource.data.keys().hasAll(['start'])
+          && validCycle(request.resource.data);
+        allow update: if isMember(rid) && validCycle(request.resource.data);
       }
       // 관계 기록: 기록에 적힌 두 사람(who)만 읽고 쓸 수 있어요 (달력방의 다른 멤버는 못 봐요)
+      // 피드백은 자기 이메일 칸만 바꿀 수 있고, fbBy도 자기 이메일이어야 해요 (상대인 척 위조 방지)
       match /intimacy/{doc} {
         allow read, delete: if isMember(rid) && myEmail() in resource.data.who;
         allow create: if isMember(rid) && request.resource.data.who is list
-          && request.resource.data.who.size() == 2 && myEmail() in request.resource.data.who;
+          && request.resource.data.who.size() == 2 && myEmail() in request.resource.data.who
+          && validIntimacy(request.resource.data);
         allow update: if isMember(rid) && myEmail() in resource.data.who
-          && request.resource.data.who == resource.data.who;
+          && request.resource.data.who == resource.data.who
+          && request.resource.data.get('feedback', {}).diff(resource.data.get('feedback', {}))
+              .affectedKeys().hasOnly([myEmail()])
+          && (!('fbBy' in request.resource.data.diff(resource.data).affectedKeys())
+              || request.resource.data.fbBy == myEmail())
+          && validIntimacy(request.resource.data);
       }
     }
 
-    // 알림 받을 기기: 자기 기기만 등록·삭제
+    // 알림 받을 기기: 자기 기기만 등록·수정·삭제 (남의 기기 문서를 덮어쓸 수 없어요)
     match /devices/{id} {
       allow read: if false;
-      allow create, update: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['token', 'uid', 'email', 'name', 'ua', 'updatedAt', 'testAt'])
+        && isStr(request.resource.data.token, 1000)
+        && optStr(request.resource.data, 'email', 254)
+        && optStr(request.resource.data, 'name', 100)
+        && optStr(request.resource.data, 'ua', 500)
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
+        && (!('testAt' in request.resource.data) || request.resource.data.testAt is timestamp);
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['token', 'uid', 'email', 'name', 'ua', 'updatedAt', 'testAt'])
+        && isStr(request.resource.data.token, 1000)
+        && optStr(request.resource.data, 'email', 254)
+        && optStr(request.resource.data, 'name', 100)
+        && optStr(request.resource.data, 'ua', 500)
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt is timestamp)
+        && (!('testAt' in request.resource.data) || request.resource.data.testAt is timestamp);
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }
 
