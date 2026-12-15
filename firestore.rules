@@ -298,6 +298,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // 아기랑 지도 장소 한마디 (깨끗해요·붐벼요·아기 의자 등): 누구나 읽고, 한 번에 한 항목을 1씩만 올릴 수 있어요
+    function fbInc(k) {
+      return !(k in request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys())
+        || request.resource.data[k] == (resource == null ? 0 : resource.data.get(k, 0)) + 1;
+    }
+    match /placefb/{id} {
+      allow read: if id.matches('^[a-z]{2,6}-[0-9a-z]{1,40}$');
+      allow create, update: if id.matches('^[a-z]{2,6}-[0-9a-z]{1,40}$')
+        && request.resource.data.keys().hasOnly(['clean', 'busy', 'wrong', 'good', 'chair', 'nokids', 'at'])
+        && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().size() == 2
+        && 'at' in request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys()
+        && request.resource.data.at == request.time
+        && fbInc('clean') && fbInc('busy') && fbInc('wrong') && fbInc('good') && fbInc('chair') && fbInc('nokids');
+      allow delete: if false;
+    }
+
     // 예전 데이터 (처음 쓰던 두 계정만)
     match /events/{id} { allow read, write: if isUs(); }
     match /babylogs/{id} { allow read, write: if isUs(); }
