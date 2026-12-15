@@ -59,7 +59,7 @@ service cloud.firestore {
         && optBool(s, 'cycleOn') && optBool(s, 'cyOvul')
         && optStr(s, 'cycleOwner', 254) && optStr(s, 'cyPartner', 254)
         && optStr(s, 'cyTo', 20) && optStr(s, 'cyFbFrom', 20)
-        && optNum(s, 'cycleLen', 1, 365) && optNum(s, 'periodLen', 1, 60)
+        && optNum(s, 'cycleLen', 0, 365) && optNum(s, 'periodLen', 0, 60)   // 0 = 직접 넣은 값 없음(자동 계산)
         && optNum(s, 'cyBefore', -1, 60)
         && (!('annivs' in s) || (s.annivs is list && s.annivs.size() <= 40))
         && (!('cyNoti' in s) || (s.cyNoti is map && s.cyNoti.size() <= 12));
