@@ -118,9 +118,10 @@ function renderCal() {
       const cyT = cySt && cySt.map.get(k);
       const inT = inDays && inDays.has(k);
       const anT = ans.length && ans.some(a => annivOn(a, k));
+      const xT = extOn(k).length > 0, vT = vaxOn(k).length > 0, bT = billsOn(k).length > 0;
       const hol = holidayOf(k);
       const cls = ["cell", hol && "hol", cyT && "cy-" + cyT, d.getMonth() !== S.vm && "out", k === today && "today", k === S.sel && "sel", d.getDay() === 0 && "sun", d.getDay() === 6 && "sat"].filter(Boolean).join(" ");
-      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${hol ? `, ${hol}` : ""}${anT ? ", 기념일" : ""}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${hol ? `<span class="hn">${esc(holShort(hol))}</span>` : ""}${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}${inT ? '<span class="in-dot" aria-hidden="true">♥</span>' : ""}${anT ? '<span class="an-dot" aria-hidden="true">★</span>' : ""}</span></button>`;
+      h += `<button type="button" class="${cls}" data-day="${k}" aria-label="${nice(k)}${hol ? `, ${hol}` : ""}${anT ? ", 기념일" : ""}${cyT ? `, ${CYL[cyT]}` : ""}${evs.length ? `, 일정 ${evs.length}개` : ""}"><span class="n">${d.getDate()}</span>${hol ? `<span class="hn">${esc(holShort(hol))}</span>` : ""}${showLunar ? `<span class="lu${lunarOf(k)?.d === 1 ? " lu1" : ""}">${lunarText(lunarOf(k))}</span>` : ""}${lanes.length ? `<span class="spans">${segs.join("")}</span>` : ""}<span class="dots">${dots}${inT ? '<span class="in-dot" aria-hidden="true">♥</span>' : ""}${anT ? '<span class="an-dot" aria-hidden="true">★</span>' : ""}${vT ? '<span class="dot" style="background:#e5484d" aria-hidden="true"></span>' : ""}${bT ? '<span class="dot" style="background:#4a6bff" aria-hidden="true"></span>' : ""}${xT ? '<span class="dot" style="background:#9aa0ad" aria-hidden="true"></span>' : ""}</span></button>`;
     }
   }
   $("#grid").innerHTML = h;
@@ -129,13 +130,20 @@ function renderCal() {
   $("#dayLabel").textContent = S.sel === today ? `오늘, ${nice(S.sel)}` : nice(S.sel);
   const list = eventsOn(S.sel);
   const cyTxt = cySt ? cycleDayText(cySt, S.sel) : "";
+  const lifeLines = [
+    ...vaxOn(S.sel).map(v => ["#e5484d", `💉 ${v.name}`, v.note || "예방접종 (권장 시기)", "baby"]),
+    ...choresOn(S.sel).map(c => ["#1fa392", `🧹 ${c.name}`, c.who ? `${nameOf(c.who, "")} 당번` : "같이", "life"]),
+    ...billsOn(S.sel).map(b => ["#4a6bff", `💳 ${b.name}`, b.amount ? won(b.amount) : "고정비", "life"]),
+    ...(bodyOf(S.sel) && cyOn() ? [["var(--cy)", "📝 몸 상태", bodyText(bodyOf(S.sel)), "cycle"]] : []),
+    ...extOn(S.sel).map(e => ["#9aa0ad", `📅 ${e.t}`, `${e.tm ? `${e.tm}${e.te ? `~${e.te}` : ""} · ` : ""}${nameOf(e.who, "")}의 구글 캘린더`, ""])
+  ].map(([c, t, m, go]) => `<li class="item"${go ? ` data-go="${go}"` : ""}><span class="bar" style="background:${c}"></span><span class="main"><span class="t">${esc(t)}</span><br><span class="m">${esc(m)}</span></span></li>`).join("");
   const holT = holidayOf(S.sel);
   const holLine = holT ? `<li class="item"><span class="bar" style="background:#e0435a"></span><span class="main"><span class="t">🇰🇷 ${esc(holT)}</span><br><span class="m">공휴일</span></span></li>` : "";
   const anLine = ans.map(a => annivOn(a, S.sel)).filter(Boolean).map(l => `<li class="item" data-go="set"><span class="bar" style="background:#f5a623"></span><span class="main"><span class="t">🎉 ${esc(l)}</span></span></li>`).join("");
   const inDay = inMine() ? IN.list.filter(r => r.date === S.sel) : [];
   const inLine = inDay.map(r => `<li class="item" data-fb="${esc(r.id)}"><span class="bar" style="background:var(--cy)"></span><span class="main"><span class="t">♥ 관계 기록${r.time ? " " + esc(r.time) : ""}</span><br><span class="m">${esc(protText(r))}</span></span></li>`).join("");
   const cyLine = cyTxt ? `<li class="item" data-go="cycle"><span class="bar" style="background:${CYC[cySt.map.get(S.sel)]}"></span><span class="main"><span class="t">${esc(cyTxt)}</span><br><span class="m">${esc(cyOwnerName() ? cyOwnerName() + "의 주기" : "주기")}</span></span></li>` : "";
-  $("#dayList").innerHTML = holLine + anLine + cyLine + inLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
+  $("#dayList").innerHTML = holLine + anLine + lifeLines + cyLine + inLine + (list.length ? list.map(evItem).join("") : `<li class="empty-line">일정이 없어요.</li>`);
   // 일정마다 가장 가까운 한 번만 보여 줘요 (매주 반복이 목록을 덮지 않게)
   const up = [], seen = new Set();
   for (let i = 0; i < 60 && up.length < 8; i++) {
@@ -971,13 +979,355 @@ async function allowAddNow() {
   catch (e) { console.error(e); $("#allowErr").textContent = "허가하지 못했어요. 다시 눌러 주세요."; }
 }
 
+/* ================= 생활 기능 =================
+   - 할 일·장보기(todos), 지출(expenses), 피임약(pills), 몸 상태(daylogs), 키·몸무게(growth): 달력방 하위 컬렉션
+   - 집안일 당번(chores), 고정비(bills), 타이머(timer), 알림 설정: 달력방 설정 → 알림 서버가 추가로 읽지 않아요
+   - 가져온 구글 캘린더(external): 1시간마다 서버가 받아서 넣어 주고, 앱은 읽기만 해요 */
+const L = { todos: [], expenses: [], pills: [], daylogs: [], growth: [], ext: [], list: "todo", expMonth: ymd(new Date()).slice(0, 7), growKind: "weight", chore: null, bill: null };
+const won = n => `${Number(n || 0).toLocaleString("ko-KR")}원`;
+const DOW_K = ["일", "월", "화", "수", "목", "금", "토"];
+const memberOpts = (cur, withBoth) => (withBoth ? `<option value="">같이</option>` : "") + ((S.room || {}).members || []).map(m => `<option value="${esc(m)}"${m === cur ? " selected" : ""}>${esc(nameOf(m, ""))}</option>`).join("");
+function startLifeData() {
+  if (!S.store.onCol) return;
+  const sub = (name, key, after) => S.unsubs.push(S.store.onCol(name, list => { L[key] = list; after(); }, e => console.warn(name, e?.code)));
+  sub("todos", "todos", renderTodos);
+  sub("expenses", "expenses", renderExpenses);
+  sub("pills", "pills", renderPill);
+  sub("daylogs", "daylogs", () => { renderBody(); renderCal(); });
+  sub("growth", "growth", renderGrowth);
+  sub("external", "ext", () => { renderCal(); renderIcs(); });
+}
+function renderLife() { renderTodos(); renderChores(); renderBills(); renderExpenses(); }
+
+/* ----- 할 일·장보기 ----- */
+function renderTodos() {
+  document.querySelectorAll("[data-list]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.list === L.list)));
+  $("#todoText").placeholder = L.list === "shop" ? "살 것 추가 (예: 기저귀)" : "할 일 추가";
+  const mine = L.todos.filter(t => (t.list || "todo") === L.list);
+  const ts = t => t.createdAt?.toMillis ? t.createdAt.toMillis() : Number(t.createdAt || 0);
+  const open = mine.filter(t => !t.done).sort((a, b) => ts(a) - ts(b)), done = mine.filter(t => t.done).sort((a, b) => ts(b) - ts(a));
+  $("#todoList").innerHTML = mine.length ? [...open, ...done].map(t => `<li class="todo${t.done ? " done" : ""}"><button type="button" class="chk" data-todo="${esc(t.id)}" aria-pressed="${!!t.done}" aria-label="${t.done ? "완료 취소" : "완료"}">${t.done ? "✓" : ""}</button><span class="tt">${esc(t.text)}${t.done && t.doneBy ? `<small> · ${esc(nameOf(t.doneBy, ""))}</small>` : ""}</span><button type="button" class="x" data-tododel="${esc(t.id)}" aria-label="삭제">×</button></li>`).join("")
+    : `<li class="empty-line">${L.list === "shop" ? "살 것이 없어요." : "할 일이 없어요."}</li>`;
+  $("#todoClear").hidden = !done.length;
+}
+async function addTodo(ev) {
+  ev.preventDefault();
+  const text = $("#todoText").value.trim(); if (!text) return;
+  $("#todoText").value = "";
+  try { await S.store.addTo("todos", { text: text.slice(0, 80), list: L.list, done: false, doneBy: "" }); } catch (e) { console.error(e); notice("추가하지 못했어요."); }
+}
+
+/* ----- 집안일 당번 ----- */
+function chores() { return Array.isArray(S.settings.chores) ? S.settings.chores : []; }
+function choresOn(day) { const w = parse(day).getDay(); return chores().filter(c => (c.days || []).includes(w)); }
+function renderChores() {
+  const list = chores();
+  $("#choreList").innerHTML = list.length ? list.map(c => `<li class="item" data-chore="${esc(c.id)}"><span class="bar" style="background:#1fa392"></span><span class="main"><span class="t">🧹 ${esc(c.name)}</span><br><span class="m">${esc(c.who ? nameOf(c.who, "") : "같이")} · ${(c.days || []).slice().sort().map(d => DOW_K[d]).join(", ") || "요일 없음"}</span></span></li>`).join("")
+    : `<li class="empty-line">아직 정한 당번이 없어요.</li>`;
+}
+function openChore(c) {
+  L.chore = c || null;
+  $("#choreTitle").textContent = c ? "당번 고치기" : "집안일 당번 추가";
+  $("#choreName").value = c?.name || "";
+  $("#choreWho").innerHTML = memberOpts(c?.who || "", true);
+  $("#choreDays").innerHTML = DOW_K.map((d, i) => `<label><input type="checkbox" value="${i}" ${(c?.days || []).includes(i) ? "checked" : ""}><span>${d}</span></label>`).join("");
+  $("#choreErr").textContent = ""; const del = $("#choreDel"); del.hidden = !c; del.textContent = "삭제"; delete del.dataset.armed;
+  $("#choreDlg").showModal();
+}
+async function saveChore(ev) {
+  ev.preventDefault();
+  const name = $("#choreName").value.trim(), days = [...document.querySelectorAll("#choreDays input:checked")].map(i => Number(i.value));
+  if (!name) { $("#choreErr").textContent = "할 일을 적어 주세요."; return; }
+  if (!days.length) { $("#choreErr").textContent = "요일을 하나 이상 골라 주세요."; return; }
+  const item = { id: L.chore?.id || Math.random().toString(36).slice(2, 10), name: name.slice(0, 20), who: $("#choreWho").value, days };
+  const list = L.chore ? chores().map(c => c.id === item.id ? item : c) : [...chores(), item];
+  try { await S.store.saveSettings({ chores: list.slice(0, 30) }); $("#choreDlg").close(); } catch { $("#choreErr").textContent = "저장하지 못했어요."; }
+}
+
+/* ----- 고정비 ----- */
+function bills() { return Array.isArray(S.settings.bills) ? S.settings.bills : []; }
+// 31일처럼 없는 날은 그 달 마지막 날로
+function billDay(b, ym) { const [y, m] = ym.split("-").map(Number), last = new Date(y, m, 0).getDate(); return `${ym}-${String(Math.min(Number(b.day) || 1, last)).padStart(2, "0")}`; }
+function billsOn(day) { return bills().filter(b => billDay(b, day.slice(0, 7)) === day); }
+function renderBills() {
+  const list = bills().slice().sort((a, b) => a.day - b.day);
+  const total = list.reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  $("#billList").innerHTML = list.length ? list.map(b => `<li class="item" data-bill="${esc(b.id)}"><span class="bar" style="background:#4a6bff"></span><span class="main"><span class="t">💳 ${esc(b.name)}</span><br><span class="m">매달 ${b.day}일${b.amount ? ` · ${won(b.amount)}` : ""}</span></span></li>`).join("")
+    + (total ? `<li class="empty-line">한 달 고정비 합계 ${won(total)}</li>` : "")
+    : `<li class="empty-line">등록한 고정비가 없어요. (관리비, 보험, 통신비 등)</li>`;
+}
+function openBill(b) {
+  L.bill = b || null;
+  $("#billTitle").textContent = b ? "고정비 고치기" : "고정비 추가";
+  $("#billName").value = b?.name || ""; $("#billAmt").value = b?.amount || ""; $("#billDay").value = b?.day || "";
+  $("#billErr").textContent = ""; const del = $("#billDel"); del.hidden = !b; del.textContent = "삭제"; delete del.dataset.armed;
+  $("#billDlg").showModal();
+}
+async function saveBill(ev) {
+  ev.preventDefault();
+  const name = $("#billName").value.trim(), day = parseInt($("#billDay").value, 10), amount = Math.max(0, parseInt($("#billAmt").value, 10) || 0);
+  if (!name) { $("#billErr").textContent = "이름을 적어 주세요."; return; }
+  if (!(day >= 1 && day <= 31)) { $("#billErr").textContent = "1~31일 중에 골라 주세요."; return; }
+  const item = { id: L.bill?.id || Math.random().toString(36).slice(2, 10), name: name.slice(0, 20), amount, day };
+  const list = L.bill ? bills().map(b => b.id === item.id ? item : b) : [...bills(), item];
+  try { await S.store.saveSettings({ bills: list.slice(0, 30) }); $("#billDlg").close(); } catch { $("#billErr").textContent = "저장하지 못했어요."; }
+}
+
+/* ----- 지출 ----- */
+function renderExpenses() {
+  const ym = L.expMonth, [y, m] = ym.split("-").map(Number);
+  $("#expHead").textContent = ym === ymd(new Date()).slice(0, 7) ? "이번 달 지출" : `${y}년 ${m}월 지출`;
+  if (!$("#expDate").value) $("#expDate").value = ymd(new Date());
+  const list = L.expenses.filter(e => (e.date || "").startsWith(ym)).sort((a, b) => b.date.localeCompare(a.date));
+  const total = list.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const fixed = bills().reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  $("#expSum").innerHTML = `<span><b>${won(total)}</b>기록한 지출</span>${fixed ? `<span><b>${won(fixed)}</b>고정비</span><span><b>${won(total + fixed)}</b>합계</span>` : ""}`;
+  $("#expList").innerHTML = list.length ? list.map(e => `<li class="item"><span class="bar" style="background:#f2780c"></span><span class="main"><span class="t">${esc(e.memo || "지출")}</span><br><span class="m">${esc(md(e.date))} · ${esc(authorOf(e) || "")}</span></span><span class="when">${won(e.amount)}<br><button type="button" class="text-btn danger" data-expdel="${esc(e.id)}">삭제</button></span></li>`).join("")
+    : `<li class="empty-line">이 달에 기록한 지출이 없어요.</li>`;
+}
+async function addExpense(ev) {
+  ev.preventDefault();
+  const amount = parseInt($("#expAmt").value, 10), date = $("#expDate").value || ymd(new Date());
+  if (!(amount > 0)) { notice("금액을 넣어 주세요."); return; }
+  try { await S.store.addTo("expenses", { date, amount, memo: $("#expMemo").value.trim().slice(0, 40) }); $("#expAmt").value = ""; $("#expMemo").value = ""; L.expMonth = date.slice(0, 7); renderExpenses(); notice(""); }
+  catch (e) { console.error(e); notice("기록하지 못했어요."); }
+}
+
+/* ----- 수유·수면 타이머 (두 폰에서 같이 보여요) ----- */
+let timerTick = 0;
+function durText(mins) { const h = Math.floor(mins / 60), m = mins % 60; return h ? `${h}시간${m ? ` ${m}분` : ""}` : `${m}분`; }
+function renderTimer() {
+  const t = S.settings.timer;
+  const on = !!(t && t.type && t.start);
+  $("#timerBar").hidden = on; $("#timerRun").hidden = !on;
+  clearInterval(timerTick);
+  if (!on) return;
+  const draw = () => { const mins = Math.max(0, Math.floor((Date.now() - t.start) / 60000)); $("#timerText").textContent = `${t.type === "sleep" ? "🌙 자는 중" : "🍼 수유 중"} · ${durText(mins)}째`; };
+  draw(); timerTick = setInterval(draw, 30000);
+}
+const localAt = ms => { const d = new Date(ms); return `${ymd(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+async function stopTimer(save) {
+  const t = S.settings.timer; if (!t) return;
+  try {
+    if (save) {
+      const mins = Math.max(1, Math.round((Date.now() - t.start) / 60000));
+      const log = t.type === "sleep" ? { type: "sleep", at: localAt(t.start), amount: durText(mins), note: "" } : { type: "feed", at: localAt(t.start), amount: "", note: `수유 ${durText(mins)}` };
+      await S.store.addLog(log);
+    }
+    await S.store.saveSettings({ timer: null });
+  } catch (e) { console.error(e); notice("타이머를 끝내지 못했어요."); }
+}
+// 다음 수유 알림용: 가장 최근 수유 시각을 달력방 설정에 맞춰 둬요 (알림 서버가 기록을 따로 읽지 않게)
+function syncLastFeed() {
+  if (!S.started || !S.store?.saveSettings || !(Number(S.settings.feedEvery) > 0)) return;
+  const f = S.logs.filter(l => l.type === "feed" && l.at).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const at = f ? f.at : "";
+  if (at && at !== S.settings.lastFeedAt) S.store.saveSettings({ lastFeedAt: at }).catch(() => {});
+}
+
+/* ----- 키·몸무게 ----- */
+// WHO 아동 성장 표준 중앙값 (0~24개월, 참고용)
+const WHO = {
+  weight: { m: [3.3, 4.5, 5.6, 6.4, 7.0, 7.5, 7.9, 8.3, 8.6, 8.9, 9.2, 9.4, 9.6, 9.9, 10.1, 10.3, 10.5, 10.7, 10.9, 11.1, 11.3, 11.5, 11.8, 12.0, 12.2],
+            f: [3.2, 4.2, 5.1, 5.8, 6.4, 6.9, 7.3, 7.6, 7.9, 8.2, 8.5, 8.7, 8.9, 9.2, 9.4, 9.6, 9.8, 10.0, 10.2, 10.4, 10.6, 10.9, 11.1, 11.3, 11.5] },
+  height: { m: [49.9, 54.7, 58.4, 61.4, 63.9, 65.9, 67.6, 69.2, 70.6, 72.0, 73.3, 74.5, 75.7, 76.9, 78.0, 79.1, 80.2, 81.2, 82.3, 83.2, 84.2, 85.1, 86.0, 86.9, 87.8],
+            f: [49.1, 53.7, 57.1, 59.8, 62.1, 64.0, 65.7, 67.3, 68.7, 70.1, 71.5, 72.8, 74.0, 75.2, 76.4, 77.5, 78.6, 79.7, 80.7, 81.7, 82.7, 83.7, 84.6, 85.5, 86.4] }
+};
+const ageMonths = day => { const b = S.settings.babyBirth; return b ? dayDiff(b, day) / 30.4375 : 0; };
+function renderGrowth() {
+  if (!$("#growSvg")) return;
+  const kind = L.growKind, unit = kind === "weight" ? "kg" : "cm";
+  document.querySelectorAll("[data-grow]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.grow === kind)));
+  if (!$("#growDate").value) $("#growDate").value = ymd(new Date());
+  if (document.activeElement !== $("#babySex")) $("#babySex").value = S.settings.babySex || "";
+  const pts = L.growth.filter(g => g.date && Number(g[kind]) > 0).map(g => ({ x: ageMonths(g.date), y: Number(g[kind]), d: g.date })).sort((a, b) => a.x - b.x);
+  const std = S.settings.babySex ? WHO[kind][S.settings.babySex] : null;
+  const W = 340, H = 200, P = { l: 34, r: 10, t: 10, b: 24 };
+  const xMax = Math.max(12, Math.ceil(Math.max(...pts.map(p => p.x), 0) / 6) * 6);
+  const ys = [...pts.map(p => p.y), ...(std ? std.slice(0, Math.min(24, xMax) + 1) : [])];
+  const yMin = ys.length ? Math.floor(Math.min(...ys) * 0.9) : (kind === "weight" ? 2 : 45), yMax = ys.length ? Math.ceil(Math.max(...ys) * 1.05) : (kind === "weight" ? 12 : 90);
+  const X = x => P.l + (x / xMax) * (W - P.l - P.r), Y = y => H - P.b - ((y - yMin) / Math.max(1, yMax - yMin)) * (H - P.t - P.b);
+  let g = "";
+  for (let i = 0; i <= 4; i++) { const v = yMin + (yMax - yMin) * i / 4; g += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}" class="gl"/><text x="${P.l - 4}" y="${Y(v) + 3}" class="ax" text-anchor="end">${Math.round(v * 10) / 10}</text>`; }
+  for (let m = 0; m <= xMax; m += xMax > 24 ? 6 : 3) g += `<text x="${X(m)}" y="${H - 6}" class="ax" text-anchor="middle">${m}개월</text>`;
+  if (std) g += `<polyline class="std" points="${std.slice(0, Math.min(24, xMax) + 1).map((v, i) => `${X(i)},${Y(v)}`).join(" ")}"/>`;
+  if (pts.length) g += `<polyline class="me" points="${pts.map(p => `${X(p.x)},${Y(p.y)}`).join(" ")}"/>` + pts.map(p => `<circle class="me-pt" cx="${X(p.x)}" cy="${Y(p.y)}" r="3.5"><title>${p.d} ${p.y}${unit}</title></circle>`).join("");
+  $("#growSvg").setAttribute("viewBox", `0 0 ${W} ${H}`); $("#growSvg").innerHTML = g;
+  $("#growNote").textContent = !S.settings.babyBirth ? "설정에서 아기 생일을 넣으면 개월 수에 맞춰 그려요."
+    : (std ? "실선: 우리 아기 · 점선: WHO 표준 중앙값(참고). 차이가 커도 아기마다 달라요. 걱정되면 소아과에 물어봐 주세요." : "성별을 고르면 WHO 표준 중앙값(참고)을 함께 보여 줘요.") + (pts.length ? "" : " 아직 기록이 없어요.");
+  const rows = L.growth.filter(r => r.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
+  $("#growList").innerHTML = rows.map(r => `<li class="item"><span class="bar" style="background:#7262e8"></span><span class="main"><span class="t">${esc(nice(r.date))}</span><br><span class="m">${[r.height ? `키 ${r.height}cm` : "", r.weight ? `몸무게 ${r.weight}kg` : ""].filter(Boolean).join(" · ")}</span></span><span class="when"><button type="button" class="text-btn danger" data-growdel="${esc(r.id)}">삭제</button></span></li>`).join("");
+}
+async function addGrowth(ev) {
+  ev.preventDefault();
+  const date = $("#growDate").value || ymd(new Date()), h = parseFloat($("#growH").value), w = parseFloat($("#growW").value);
+  if (!(h > 0) && !(w > 0)) { notice("키나 몸무게 중 하나는 넣어 주세요."); return; }
+  const data = { date }; if (h > 0) data.height = Math.round(h * 10) / 10; if (w > 0) data.weight = Math.round(w * 100) / 100;
+  try { await S.store.setIn("growth", date, data); $("#growH").value = ""; $("#growW").value = ""; notice(""); } catch (e) { console.error(e); notice("기록하지 못했어요."); }
+}
+
+/* ----- 예방접종 (국가예방접종 표준 일정, 생후 개월 기준) ----- */
+const VAX = [
+  ["bcg", "BCG(결핵)", 0, "생후 4주 이내"], ["hepb1", "B형간염 1차", 0, "출생 직후"], ["hepb2", "B형간염 2차", 1], ["hepb3", "B형간염 3차", 6],
+  ["dtap1", "DTaP 1차", 2], ["ipv1", "폴리오 1차", 2], ["hib1", "Hib 1차", 2], ["pcv1", "폐렴구균 1차", 2], ["rota1", "로타바이러스 1차", 2],
+  ["dtap2", "DTaP 2차", 4], ["ipv2", "폴리오 2차", 4], ["hib2", "Hib 2차", 4], ["pcv2", "폐렴구균 2차", 4], ["rota2", "로타바이러스 2차", 4],
+  ["dtap3", "DTaP 3차", 6], ["ipv3", "폴리오 3차", 6, "6~18개월"], ["hib3", "Hib 3차", 6], ["pcv3", "폐렴구균 3차", 6], ["rota3", "로타바이러스 3차", 6, "로타텍 접종 시"],
+  ["hib4", "Hib 4차", 12, "12~15개월"], ["pcv4", "폐렴구균 4차", 12, "12~15개월"], ["mmr1", "MMR 1차", 12, "12~15개월"], ["var", "수두", 12, "12~15개월"],
+  ["hepa1", "A형간염 1차", 12, "12~23개월"], ["je1", "일본뇌염 1차", 12, "불활성화 백신 기준 12~23개월"], ["je2", "일본뇌염 2차", 13, "1차 1개월 뒤"],
+  ["dtap4", "DTaP 4차", 15, "15~18개월"], ["hepa2", "A형간염 2차", 18, "1차 6개월 뒤"], ["je3", "일본뇌염 3차", 24, "2차 11개월 뒤"],
+  ["dtap5", "DTaP 5차", 48, "만 4~6세"], ["ipv4", "폴리오 4차", 48, "만 4~6세"], ["mmr2", "MMR 2차", 48, "만 4~6세"], ["je4", "일본뇌염 4차", 72, "만 6세"],
+  ["tdap", "Tdap", 132, "만 11~12세"], ["je5", "일본뇌염 5차", 144, "만 12세"], ["hpv", "HPV", 144, "만 12세"]
+];
+function addMonths(day, n) { const d = parse(day); const t = new Date(d.getFullYear(), d.getMonth() + n, 1); const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(d.getDate(), last)); return ymd(t); }
+function vaxSchedule() {
+  const b = S.settings.babyBirth; if (!b || b > ymd(new Date())) return [];
+  const done = new Set(Array.isArray(S.settings.vaxDone) ? S.settings.vaxDone : []);
+  return VAX.map(([id, name, m, note]) => ({ id, name, note: note || "", date: addMonths(b, m), done: done.has(id) }));
+}
+function vaxOn(day) { return S.settings.vaxOn ? vaxSchedule().filter(v => !v.done && v.date === day) : []; }
+function renderVax() {
+  if (!$("#vaxList")) return;
+  $("#vaxOn").checked = !!S.settings.vaxOn;
+  const list = vaxSchedule(), today = ymd(new Date());
+  if (!list.length) { $("#vaxList").innerHTML = `<li class="empty-line">아기가 태어난 뒤 생일을 넣으면 일정이 나와요.</li>`; return; }
+  const by = new Map(); for (const v of list) { if (!by.has(v.date)) by.set(v.date, []); by.get(v.date).push(v); }
+  const groups = [...by.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  // 지난 것 중 안 맞은 것 + 앞으로 3묶음만 먼저 보여 주고, 나머지는 '전체 보기'로
+  let future = 0;
+  const show = groups.map(([d, vs]) => { const open = vs.some(v => !v.done); if (d <= today) return open; return open && future++ < 3; });
+  $("#vaxList").innerHTML = groups.map(([d, vs], i) => {
+    const allDone = vs.every(v => v.done), late = !allDone && d < today;
+    return `<li class="vax-g${allDone ? " done" : ""}${late ? " late" : ""}"${show[i] ? "" : " hidden"}><div class="vax-d">${esc(nice(d).replace(/^/, d.slice(0, 4) !== today.slice(0, 4) ? d.slice(0, 4) + "년 " : ""))}${late ? " · 지났어요" : d === today ? " · 오늘" : d > today ? ` · D-${dayDiff(today, d)}` : ""}</div>${vs.map(v => `<label class="vax-i"><input type="checkbox" data-vax="${v.id}" ${v.done ? "checked" : ""}><span>${esc(v.name)}${v.note ? `<small> (${esc(v.note)})</small>` : ""}</span></label>`).join("")}</li>`;
+  }).join("") + (show.some(x => !x) ? `<li class="empty-line"><button type="button" class="text-btn" id="vaxShowAll">전체 접종 일정 보기</button></li>` : "");
+}
+
+/* ----- 피임약 ----- */
+function renderPill() {
+  if (!$("#pillOn")) return;
+  const owner = String(S.settings.cycleOwner || "").toLowerCase(), me = S.store?.myEmail?.() || "";
+  $("#pillOn").checked = !!S.settings.pillOn;
+  $("#pillRow").hidden = !S.settings.pillOn;
+  if (document.activeElement !== $("#pillTime")) $("#pillTime").value = S.settings.pillTime || "21:00";
+  const taken = new Set(L.pills.map(p => p.date)), today = ymd(new Date());
+  $("#pillTake").textContent = taken.has(today) ? "오늘 먹었어요 ✓" : "오늘 먹었어요";
+  $("#pillTake").disabled = taken.has(today);
+  $("#pillWeek").innerHTML = S.settings.pillOn ? Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map(d => `<span class="pd${taken.has(d) ? " on" : ""}"><b>${taken.has(d) ? "✓" : ""}</b>${DOW_K[parse(d).getDay()]}</span>`).join("")
+    + `<small>${owner && owner !== me ? `${esc(nameOf(owner, ""))}님 폰으로 알림이 가요` : "정한 시간에 안 먹었으면 알려 드려요"}</small>` : "";
+}
+
+/* ----- 몸 상태 기록 ----- */
+const FLOW = [["", "없음"], ["low", "적음"], ["mid", "보통"], ["high", "많음"]];
+const MOOD = [["good", "😊"], ["ok", "🙂"], ["meh", "😐"], ["sad", "😢"], ["angry", "😠"]];
+const SYM = ["복통", "두통", "허리 통증", "피로", "여드름", "붓기", "식욕 늘어남", "예민함", "가슴 통증", "메스꺼움"];
+function bodyOf(day) { return L.daylogs.find(d => d.id === day || d.date === day); }
+function bodyText(b) { if (!b) return ""; return [b.flow && `생리 ${FLOW.find(f => f[0] === b.flow)?.[1] || ""}`, b.mood && MOOD.find(m => m[0] === b.mood)?.[1], (b.sym || []).join(", "), b.note].filter(Boolean).join(" · "); }
+function renderBody() {
+  if (!$("#bodyDate")) return;
+  if (!$("#bodyDate").value) $("#bodyDate").value = ymd(new Date());
+  if (document.activeElement?.closest?.(".body-box")) return;
+  const b = bodyOf($("#bodyDate").value) || {};
+  $("#bodyFlow").innerHTML = FLOW.map(([k, l]) => `<label><input type="radio" name="bodyFlow" value="${k}" ${(b.flow || "") === k ? "checked" : ""}><span>${l}</span></label>`).join("");
+  $("#bodyMood").innerHTML = MOOD.map(([k, l]) => `<label><input type="radio" name="bodyMood" value="${k}" ${b.mood === k ? "checked" : ""}><span>${l}</span></label>`).join("");
+  $("#bodySym").innerHTML = SYM.map(t => `<label><input type="checkbox" value="${esc(t)}" ${(b.sym || []).includes(t) ? "checked" : ""}><span>${esc(t)}</span></label>`).join("");
+  $("#bodyNote").value = b.note || "";
+}
+async function saveBody() {
+  const day = $("#bodyDate").value || ymd(new Date());
+  const data = { date: day, flow: (document.querySelector('[name="bodyFlow"]:checked') || {}).value || "", mood: (document.querySelector('[name="bodyMood"]:checked') || {}).value || "",
+    sym: [...document.querySelectorAll("#bodySym input:checked")].map(i => i.value), note: $("#bodyNote").value.trim().slice(0, 200) };
+  try { await S.store.setIn("daylogs", day, data); $("#bodyOk").textContent = "저장했어요."; setTimeout(() => { $("#bodyOk").textContent = ""; }, 2000); document.activeElement?.blur?.(); }
+  catch (e) { console.error(e); $("#bodyOk").textContent = "저장하지 못했어요."; }
+}
+
+/* ----- 아침 요약·구글 캘린더 설정 ----- */
+function renderMorning() {
+  if (!$("#morningOn")) return;
+  $("#morningOn").checked = !!S.settings.morningOn;
+  if (document.activeElement !== $("#morningTime")) $("#morningTime").value = S.settings.morningTime || "08:00";
+}
+function extOn(day) {
+  const out = [];
+  for (const f of L.ext) for (const e of (f.events || [])) {
+    const end = e.e && e.e > e.d ? e.e : e.d;
+    if (e.d <= day && day <= end) out.push({ ...e, who: f.email });
+  }
+  return out.sort((a, b) => (a.tm || "").localeCompare(b.tm || ""));
+}
+function renderIcs() {
+  if (!$("#icsUrl")) return;
+  const me = S.store?.myEmail?.() || "", url = (S.settings.icsFeeds || {})[me] || "";
+  if (document.activeElement !== $("#icsUrl")) $("#icsUrl").value = url;
+  $("#icsDel").hidden = !url;
+  const f = L.ext.find(x => x.email === me);
+  $("#icsStatus").textContent = !url ? "" : !f ? "저장했어요. 1시간 안에 처음 가져와요." : f.ok === false ? `가져오지 못했어요: ${f.err || "주소를 확인해 주세요"}` : `일정 ${(f.events || []).length}개를 가져왔어요 (${f.at ? new Date(f.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""} 기준).`;
+}
+async function saveIcs(del) {
+  const me = S.store?.myEmail?.() || ""; if (!me) return;
+  const url = del ? "" : $("#icsUrl").value.trim();
+  if (url && !/^https:\/\/[^\s]+$/.test(url)) { $("#icsStatus").textContent = "https:// 로 시작하는 주소를 넣어 주세요."; return; }
+  const feeds = { ...(S.settings.icsFeeds || {}) }; if (url) feeds[me] = url; else delete feeds[me];
+  try { await S.store.saveSettings({ icsFeeds: feeds }); $("#icsStatus").textContent = url ? "저장했어요. 1시간 안에 가져와요." : "연결을 끊었어요."; } catch { $("#icsStatus").textContent = "저장하지 못했어요."; }
+}
+
+function bindLife() {
+  document.querySelectorAll("[data-list]").forEach(b => b.addEventListener("click", () => { L.list = b.dataset.list; renderTodos(); }));
+  $("#todoForm").addEventListener("submit", addTodo);
+  $("#todoList").addEventListener("click", e => {
+    const c = e.target.closest("[data-todo]");
+    if (c) { const t = L.todos.find(x => x.id === c.dataset.todo); if (t) S.store.updateIn("todos", t.id, { done: !t.done, doneBy: t.done ? "" : (S.store.myEmail?.() || "") }).catch(() => notice("바꾸지 못했어요.")); return; }
+    const d = e.target.closest("[data-tododel]"); if (d) S.store.delFrom("todos", d.dataset.tododel).catch(() => notice("지우지 못했어요."));
+  });
+  $("#todoClear").addEventListener("click", () => L.todos.filter(t => t.done && (t.list || "todo") === L.list).forEach(t => S.store.delFrom("todos", t.id).catch(() => {})));
+  $("#choreAdd").addEventListener("click", () => openChore(null));
+  $("#choreList").addEventListener("click", e => { const it = e.target.closest("[data-chore]"); if (it) openChore(chores().find(c => c.id === it.dataset.chore)); });
+  $("#choreForm").addEventListener("submit", saveChore);
+  $("#choreCancel").addEventListener("click", () => $("#choreDlg").close());
+  $("#choreDel").addEventListener("click", async e => { const b = e.currentTarget; if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; } try { await S.store.saveSettings({ chores: chores().filter(c => c.id !== L.chore.id) }); $("#choreDlg").close(); } catch {} });
+  $("#billAdd").addEventListener("click", () => openBill(null));
+  $("#billList").addEventListener("click", e => { const it = e.target.closest("[data-bill]"); if (it) openBill(bills().find(b => b.id === it.dataset.bill)); });
+  $("#billForm").addEventListener("submit", saveBill);
+  $("#billCancel").addEventListener("click", () => $("#billDlg").close());
+  $("#billDel").addEventListener("click", async e => { const b = e.currentTarget; if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; } try { await S.store.saveSettings({ bills: bills().filter(x => x.id !== L.bill.id) }); $("#billDlg").close(); } catch {} });
+  $("#expForm").addEventListener("submit", addExpense);
+  const shiftMonth = n => { const [y, m] = L.expMonth.split("-").map(Number); const d = new Date(y, m - 1 + n, 1); L.expMonth = ymd(d).slice(0, 7); renderExpenses(); };
+  $("#expPrev").addEventListener("click", () => shiftMonth(-1)); $("#expNext").addEventListener("click", () => shiftMonth(1));
+  $("#expList").addEventListener("click", e => { const b = e.target.closest("[data-expdel]"); if (!b) return; if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; } S.store.delFrom("expenses", b.dataset.expdel).catch(() => {}); });
+  document.querySelectorAll("[data-timer]").forEach(b => b.addEventListener("click", () => S.store.saveSettings({ timer: { type: b.dataset.timer, start: Date.now(), by: S.store.myEmail?.() || "" } }).catch(() => notice("타이머를 시작하지 못했어요."))));
+  $("#timerStop").addEventListener("click", () => stopTimer(true));
+  $("#timerCancel").addEventListener("click", () => stopTimer(false));
+  $("#feedEvery").addEventListener("change", e => S.store.saveSettings({ feedEvery: Number(e.target.value) }).then(syncLastFeed).catch(() => {}));
+  document.querySelectorAll("[data-grow]").forEach(b => b.addEventListener("click", () => { L.growKind = b.dataset.grow; renderGrowth(); }));
+  $("#growForm").addEventListener("submit", addGrowth);
+  $("#growList").addEventListener("click", e => { const b = e.target.closest("[data-growdel]"); if (!b) return; if (!b.dataset.armed) { b.dataset.armed = "1"; b.textContent = "정말 삭제"; return; } S.store.delFrom("growth", b.dataset.growdel).catch(() => {}); });
+  $("#babySex").addEventListener("change", e => S.store.saveSettings({ babySex: e.target.value }).catch(() => {}));
+  $("#vaxOn").addEventListener("change", e => S.store.saveSettings({ vaxOn: e.target.checked }).catch(() => {}));
+  $("#vaxList").addEventListener("change", e => {
+    const c = e.target.closest("[data-vax]"); if (!c) return;
+    const done = new Set(Array.isArray(S.settings.vaxDone) ? S.settings.vaxDone : []);
+    c.checked ? done.add(c.dataset.vax) : done.delete(c.dataset.vax);
+    S.store.saveSettings({ vaxDone: [...done] }).catch(() => notice("저장하지 못했어요."));
+  });
+  $("#vaxList").addEventListener("click", e => { if (e.target.id === "vaxShowAll") { document.querySelectorAll("#vaxList [hidden]").forEach(x => { x.hidden = false; }); e.target.closest("li").remove(); } });
+  $("#pillOn").addEventListener("change", e => S.store.saveSettings({ pillOn: e.target.checked, pillTime: $("#pillTime").value || "21:00" }).catch(() => {}));
+  $("#pillTime").addEventListener("change", e => S.store.saveSettings({ pillTime: e.target.value || "21:00" }).catch(() => {}));
+  $("#pillTake").addEventListener("click", () => { const d = ymd(new Date()); S.store.setIn("pills", d, { date: d }).catch(() => notice("기록하지 못했어요.")); });
+  $("#bodyDate").addEventListener("change", () => { document.activeElement?.blur?.(); renderBody(); });
+  $("#bodySave").addEventListener("click", saveBody);
+  $("#morningOn").addEventListener("change", e => S.store.saveSettings({ morningOn: e.target.checked, morningTime: $("#morningTime").value || "08:00" }).catch(() => {}));
+  $("#morningTime").addEventListener("change", e => S.store.saveSettings({ morningTime: e.target.value || "08:00" }).catch(() => {}));
+  $("#icsSave").addEventListener("click", () => saveIcs(false));
+  $("#icsDel").addEventListener("click", () => saveIcs(true));
+}
+
 /* ---------- 탭 ---------- */
 function go(tab) {
-  ["cal", "cycle", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
+  ["cal", "life", "cycle", "baby", "set"].forEach(t => { $(`#tab-${t}`).hidden = t !== tab; });
   document.querySelectorAll(".tabs button").forEach(b => { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   window.scrollTo(0, 0);
   if (tab === "baby") requestAnimationFrame(drawChart);
-  if (tab === "cycle") renderCycle();
+  if (tab === "cycle") { renderCycle(); renderPill(); renderBody(); }
+  if (tab === "life") renderLife();
+  if (tab === "baby") { renderGrowth(); renderVax(); }
 }
 
 
@@ -1127,16 +1477,17 @@ function onDataError(e) {
 function startData() {
   if (S.started) return; S.started = true;
   S.events = []; S.logs = []; S.settings = {}; CH.remote = {};
-  S.unsubs.push(S.store.onRoom(r => { S.room = r; renderRoomBox(); renderRoomSel(); renderCal(); renderBaby(); renderCycle(); }, onDataError));
+  S.unsubs.push(S.store.onRoom(r => { S.room = r; renderRoomBox(); renderRoomSel(); renderCal(); renderBaby(); renderCycle(); renderChores(); }, onDataError));
   let loaded = false;
   const timer = setTimeout(() => { if (!loaded && S.store.mode === "firebase") notice("서버에 연결하는 중이에요. 인터넷 연결을 확인해 주세요."); }, 10000);
   S.unsubs.push(S.store.onEvents(list => { loaded = true; clearTimeout(timer); if (S.store.mode === "firebase") notice(""); S.events = list; renderCal(); }, onDataError));
-  S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderAnniv(); renderCal(); renderBaby(); renderCycle(); syncCyNoti(); }, onDataError));
+  S.unsubs.push(S.store.onSettings(s => { S.settings = s || {}; fillSettings(); renderHeader(); renderAnniv(); renderCal(); renderBaby(); renderCycle(); syncCyNoti(); renderLife(); renderTimer(); renderGrowth(); renderVax(); renderPill(); renderMorning(); renderIcs(); syncLastFeed(); if (document.activeElement !== $("#feedEvery")) $("#feedEvery").value = String(S.settings.feedEvery || 0); }, onDataError));
   CY.loaded = false; S.cycles = [];
   if (S.store.onCycles) S.unsubs.push(S.store.onCycles(list => { S.cycles = list; CY.loaded = true; renderCal(); renderCycle(); syncCyNoti(); }, onDataError));
   IN.list = [];
   if (S.store.onIntimacy) S.unsubs.push(S.store.onIntimacy(list => { IN.list = list; renderCal(); renderIntimacy(); }, e => { console.warn("intimacy", e?.code); IN.list = []; }));
-  S.unsubs.push(S.store.onLogs(`${addDays(ymd(new Date()), -30)}T00:00`, list => { S.logs = list; renderBaby(); }, onDataError));
+  S.unsubs.push(S.store.onLogs(`${addDays(ymd(new Date()), -30)}T00:00`, list => { S.logs = list; renderBaby(); syncLastFeed(); }, onDataError));
+  startLifeData();
   if (S.store.mode === "demo") notice("미리보기 모드예요. 지금은 이 기기에만 저장되고, Firebase를 연결하면 초대한 사람과 함께 써요.");
 }
 function stopData() { S.unsubs.forEach(u => { try { u(); } catch {} }); S.unsubs = []; S.started = false; }
@@ -1178,6 +1529,7 @@ function bind() {
     if (dl) { if (dl.dataset.armed) { CH.remote = {}; S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); } else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
   });
   $("#addEv").addEventListener("click", () => openEv(null));
+  bindLife();
   $("#evSearch").addEventListener("input", renderSearch);
   $("#evSearch").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = ""; renderSearch(); } });
   $("#evSearchClear").addEventListener("click", () => { $("#evSearch").value = ""; renderSearch(); $("#evSearch").focus(); });

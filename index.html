@@ -84,6 +84,39 @@
       <ul class="list" id="upList"></ul>
     </section>
 
+    <section id="tab-life" class="tab" hidden>
+      <div class="seg-tabs" role="tablist" aria-label="목록 종류">
+        <button type="button" role="tab" data-list="todo" aria-selected="true">할 일</button>
+        <button type="button" role="tab" data-list="shop" aria-selected="false">장보기</button>
+      </div>
+      <form class="add-row" id="todoForm">
+        <input id="todoText" maxlength="80" autocomplete="off" placeholder="할 일 추가" aria-label="새 항목">
+        <button class="btn" type="submit">추가</button>
+      </form>
+      <ul class="list todo-list" id="todoList"></ul>
+      <button class="text-btn" type="button" id="todoClear" hidden>완료한 항목 지우기</button>
+
+      <div class="day-head" style="margin-top:28px"><h3>집안일 당번</h3><button class="btn" id="choreAdd" type="button">추가</button></div>
+      <p class="hint" style="margin:-4px 0 8px">당번 날 아침 요약 알림에 담당자 이름과 함께 들어가요.</p>
+      <ul class="list" id="choreList"></ul>
+
+      <div class="day-head" style="margin-top:28px"><h3>고정비</h3><button class="btn" id="billAdd" type="button">추가</button></div>
+      <p class="hint" style="margin:-4px 0 8px">매달 내는 날 하루 전 아침에 알려 드려요.</p>
+      <ul class="list" id="billList"></ul>
+
+      <div class="day-head" style="margin-top:28px"><h3 id="expHead">이번 달 지출</h3>
+        <div class="day-nav"><button type="button" id="expPrev" class="icon sm" aria-label="이전 달">‹</button><button type="button" id="expNext" class="icon sm" aria-label="다음 달">›</button></div>
+      </div>
+      <form class="exp-form" id="expForm">
+        <input id="expDate" type="date" aria-label="날짜">
+        <input id="expAmt" type="number" inputmode="numeric" min="0" placeholder="금액" aria-label="금액">
+        <input id="expMemo" maxlength="40" placeholder="어디에 썼나요" aria-label="메모">
+        <button class="btn" type="submit">기록</button>
+      </form>
+      <div class="sum" id="expSum"></div>
+      <ul class="list" id="expList"></ul>
+    </section>
+
     <section id="tab-cycle" class="tab" hidden>
       <form id="cyEmpty" class="form" hidden>
         <h2>주기 기록</h2>
@@ -112,6 +145,23 @@
         <div class="cy-legend"><span><i class="k p"></i>생리</span><span><i class="k pp"></i>생리 예정</span><span><i class="k f"></i>가임기</span><span><i class="k o"></i>배란 예정</span></div>
         <h3 class="sub">지난 기록</h3>
         <ul class="list" id="cyList"></ul>
+        <section class="pill-box" aria-labelledby="pillTitle">
+          <div class="day-head"><h3 id="pillTitle">피임약</h3><label class="allday"><input type="checkbox" id="pillOn"> 매일 알림</label></div>
+          <div class="pill-row" id="pillRow" hidden>
+            <label class="inline-sel">알림 시간<input id="pillTime" type="time" value="21:00"></label>
+            <button class="btn" type="button" id="pillTake">오늘 먹었어요</button>
+          </div>
+          <div class="pill-week" id="pillWeek"></div>
+        </section>
+        <section class="body-box" aria-labelledby="bodyTitle">
+          <div class="day-head"><h3 id="bodyTitle">몸 상태 기록</h3><input id="bodyDate" type="date" aria-label="기록할 날"></div>
+          <fieldset><legend>생리 양</legend><div class="tags" id="bodyFlow"></div></fieldset>
+          <fieldset><legend>기분</legend><div class="tags mood" id="bodyMood"></div></fieldset>
+          <fieldset><legend>증상 (여러 개)</legend><div class="tags" id="bodySym"></div></fieldset>
+          <label>메모 (선택)<textarea id="bodyNote" maxlength="200"></textarea></label>
+          <button class="btn big" type="button" id="bodySave">저장하기</button>
+          <p class="ok" id="bodyOk" role="status"></p>
+        </section>
         <div id="inBox" hidden>
           <div class="day-head"><h3>관계 기록</h3><button class="btn" id="inAdd" type="button">기록하기</button></div>
           <p class="hint" id="inWho" style="margin:-4px 0 8px"></p>
@@ -150,6 +200,16 @@
           <div><div class="baby-name" id="babyName"></div><div class="baby-age" id="babyAge"></div></div>
           <div class="last" id="lastFeed"></div>
         </div>
+        <div class="timer-bar" id="timerBar">
+          <button class="btn" type="button" data-timer="feed">🍼 수유 시작</button>
+          <button class="btn alt" type="button" data-timer="sleep">🌙 수면 시작</button>
+        </div>
+        <div class="timer-run" id="timerRun" hidden>
+          <span id="timerText"></span>
+          <button class="btn" type="button" id="timerStop">끝내고 기록</button>
+          <button class="text-btn" type="button" id="timerCancel">취소</button>
+        </div>
+        <label class="inline-sel">다음 수유 알림<select id="feedEvery"><option value="0">받지 않기</option><option value="2">2시간 뒤</option><option value="2.5">2시간 30분 뒤</option><option value="3">3시간 뒤</option><option value="3.5">3시간 30분 뒤</option><option value="4">4시간 뒤</option></select></label>
         <section class="chart-card" aria-labelledby="chartTitle">
           <div class="chart-head">
             <h3 id="chartTitle">성장 차트</h3>
@@ -174,6 +234,28 @@
         </div>
         <div class="sum" id="logSum"></div>
         <ul class="list" id="logList"></ul>
+
+        <section class="chart-card" style="margin-top:28px" aria-labelledby="growTitle">
+          <div class="chart-head"><h3 id="growTitle">키·몸무게</h3>
+            <div class="gran" role="group" aria-label="보여줄 항목"><button type="button" data-grow="weight" aria-pressed="true">몸무게</button><button type="button" data-grow="height" aria-pressed="false">키</button></div>
+          </div>
+          <div class="fig grow-fig" id="growFig"><svg id="growSvg" role="img" aria-label="키·몸무게 성장 곡선"></svg></div>
+          <p class="chart-note" id="growNote"></p>
+          <form class="exp-form grow-form" id="growForm">
+            <input id="growDate" type="date" aria-label="잰 날">
+            <input id="growH" type="number" inputmode="decimal" step="0.1" min="30" max="200" placeholder="키 cm" aria-label="키 cm">
+            <input id="growW" type="number" inputmode="decimal" step="0.01" min="1" max="60" placeholder="몸무게 kg" aria-label="몸무게 kg">
+            <button class="btn" type="submit">기록</button>
+          </form>
+          <label class="inline-sel">성별 (표준 곡선용)<select id="babySex"><option value="">고르지 않음</option><option value="m">남아</option><option value="f">여아</option></select></label>
+          <ul class="list" id="growList"></ul>
+        </section>
+
+        <section style="margin-top:28px" aria-labelledby="vaxTitle">
+          <div class="day-head"><h3 id="vaxTitle">예방접종</h3><label class="allday"><input type="checkbox" id="vaxOn"> 달력에 표시·알림</label></div>
+          <p class="hint" style="margin:-4px 0 8px">국가예방접종 표준 일정으로 계산한 권장 시기예요. 실제 접종일은 소아과나 '예방접종도우미'에서 꼭 확인해 주세요. 맞은 접종은 체크하면 알림이 멈춰요.</p>
+          <ul class="list vax-list" id="vaxList"></ul>
+        </section>
       </div>
     </section>
 
@@ -212,6 +294,19 @@
         <ul class="list" id="allowList"></ul>
         <div class="row2 admin-add"><input id="allowEmail" type="email" inputmode="email" autocomplete="off" placeholder="friend@gmail.com" aria-label="허가할 이메일"><button class="btn" type="button" id="allowAddBtn">허가하기</button></div>
         <p class="err" id="allowErr" role="alert"></p>
+      </div>
+      <div class="form" id="morningBox" style="margin-top:28px">
+        <h2>아침 요약 알림</h2>
+        <p class="m" style="margin:0;color:var(--muted)">매일 정한 시간에 오늘 일정, 집안일 당번, 기념일·공휴일, 고정비, 예방접종을 한 번에 알려 드려요.</p>
+        <label class="allday"><input type="checkbox" id="morningOn"> 아침 요약 받기</label>
+        <label>받을 시간<input id="morningTime" type="time" value="08:00"></label>
+      </div>
+      <div class="form" id="icsBox" style="margin-top:28px">
+        <h2>구글 캘린더 가져오기</h2>
+        <p class="m" style="margin:0;color:var(--muted)">내 구글 캘린더 일정을 부부대공 달력에 함께 보여 줘요 (읽기 전용, 1시간마다 자동 갱신). 구글 캘린더 → 설정 → 내 캘린더 → '비공개 주소(iCal 형식)'를 복사해 붙여 넣어 주세요.</p>
+        <label>내 캘린더 iCal 주소<input id="icsUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></label>
+        <div class="row2"><button class="btn" type="button" id="icsSave">저장</button><button class="text-btn danger" type="button" id="icsDel">연결 끊기</button></div>
+        <p class="hint" id="icsStatus"></p>
       </div>
       <div class="form" id="annivBox" style="margin-top:28px">
         <h2>기념일·D-day</h2>
@@ -257,6 +352,7 @@
 
   <nav class="tabs" aria-label="탭">
     <button type="button" data-tab="cal" aria-current="page"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>달력</button>
+    <button type="button" data-tab="life"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>생활</button>
     <button type="button" data-tab="cycle"><svg viewBox="0 0 24 24"><path d="M12 3c3.5 4.6 6 8 6 11a6 6 0 0 1-12 0c0-3 2.5-6.4 6-11z"/></svg>주기</button>
     <button type="button" data-tab="baby"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="M5 21c1-4 4-6 7-6s6 2 7 6"/></svg>육아</button>
     <button type="button" data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>설정</button>
@@ -394,6 +490,29 @@
       <button class="text-btn" type="button" id="anCancel">취소</button>
       <button class="btn" type="submit">저장</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="choreDlg">
+  <form id="choreForm" method="dialog" class="form">
+    <h2 id="choreTitle">집안일 당번</h2>
+    <label>할 일<input id="choreName" maxlength="20" required placeholder="분리수거"></label>
+    <label>담당<select id="choreWho"></select></label>
+    <fieldset><legend>요일 (여러 개)</legend><div class="tags" id="choreDays"></div></fieldset>
+    <p class="err" id="choreErr" role="alert"></p>
+    <div class="actions"><button class="text-btn danger" id="choreDel" type="button" hidden>삭제</button><span class="spacer"></span><button class="text-btn" type="button" id="choreCancel">취소</button><button class="btn" type="submit">저장</button></div>
+  </form>
+</dialog>
+<dialog id="billDlg">
+  <form id="billForm" method="dialog" class="form">
+    <h2 id="billTitle">고정비</h2>
+    <label>이름<input id="billName" maxlength="20" required placeholder="관리비"></label>
+    <div class="row2">
+      <label>금액 (선택)<input id="billAmt" type="number" inputmode="numeric" min="0" placeholder="250000"></label>
+      <label>매달 며칠<input id="billDay" type="number" inputmode="numeric" min="1" max="31" required placeholder="25"></label>
+    </div>
+    <p class="err" id="billErr" role="alert"></p>
+    <div class="actions"><button class="text-btn danger" id="billDel" type="button" hidden>삭제</button><span class="spacer"></span><button class="text-btn" type="button" id="billCancel">취소</button><button class="btn" type="submit">저장</button></div>
   </form>
 </dialog>
 

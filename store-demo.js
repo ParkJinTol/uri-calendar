@@ -1,8 +1,9 @@
 // 미리보기 저장소: Firebase 설정 전, 이 기기 안에만 저장합니다.
 const KEY = "uri-demo-v1";
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-let state = Object.assign({ events: [], logs: [], settings: {}, cycles: [], intimacy: [] }, load());
-const subs = { events: new Set(), logs: new Set(), settings: new Set(), cycles: new Set(), intimacy: new Set() };
+const COLS = ["todos", "expenses", "pills", "daylogs", "growth", "external"];
+let state = Object.assign({ events: [], logs: [], settings: {}, cycles: [], intimacy: [] }, ...COLS.map(c => ({ [c]: [] })), load());
+const subs = { events: new Set(), logs: new Set(), settings: new Set(), cycles: new Set(), intimacy: new Set(), ...Object.fromEntries(COLS.map(c => [c, new Set()])) };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 const emit = k => { save(); subs[k].forEach(f => f()); };
 const id = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -54,6 +55,11 @@ export async function createStore() {
     async deleteIntimacy(i) { state.intimacy = state.intimacy.filter(x => x.id !== i); emit("intimacy"); },
     async sendFeedback(i, fb) { state.intimacy = state.intimacy.map(x => x.id === i ? { ...x, feedback: { ...(x.feedback || {}), "me@example.com": { ...fb, at: Date.now() } }, fbBy: "me@example.com" } : x); emit("intimacy"); },
     async addLog(l) { state.logs.push({ id: id(), ...l, ...stamp() }); emit("logs"); },
-    async deleteLog(i) { state.logs = state.logs.filter(x => x.id !== i); emit("logs"); }
+    async deleteLog(i) { state.logs = state.logs.filter(x => x.id !== i); emit("logs"); },
+    onCol(name, cb) { const f = () => cb((state[name] || []).slice()); subs[name].add(f); f(); return () => subs[name].delete(f); },
+    async addTo(name, d) { state[name].push({ id: id(), ...d, ...stamp(), createdAt: Date.now() }); emit(name); },
+    async setIn(name, i, d) { const cur = state[name].find(x => x.id === i); if (cur) Object.assign(cur, d, stamp()); else state[name].push({ id: i, ...d, ...stamp() }); emit(name); },
+    async updateIn(name, i, d) { state[name] = state[name].map(x => x.id === i ? { ...x, ...d, ...stamp() } : x); emit(name); },
+    async delFrom(name, i) { state[name] = state[name].filter(x => x.id !== i); emit(name); }
   };
 }

@@ -5,6 +5,8 @@
 // 키 없는 연결(Workload Identity)을 지원하는 구글 공식 라이브러리를 써요
 import { Firestore } from "@google-cloud/firestore";
 import { GoogleAuth } from "google-auth-library";
+import { readFileSync } from "node:fs";
+import { ruleHolidays } from "../../holidays-rules.js";
 
 const PROJECT = "woodybori";
 const db = new Firestore({ projectId: PROJECT });
@@ -162,6 +164,78 @@ function cycleAlerts(roomId, settings, members) {
     for (const a of list) { const t = startMs(a.day, "09:00"); if (t > from && t <= now) cyDue.push({ title: "주기 알림", body: a.body, tag: `cy-${roomId}-${a.day}-${a.k}`, members: to }); }
   }
 }
+
+/* ===== 생활 기능 알림 (모두 달력방 설정만 보고 정해요. 피임약만 그 시각에 오늘 기록 1건을 확인) ===== */
+let HOLJSON = {};
+try { HOLJSON = JSON.parse(readFileSync("holidays.json", "utf8")).days || {}; } catch {}
+const holCache = new Map();
+function holidayOf(day) {
+  const y = Number(day.slice(0, 4));
+  if (!holCache.has(y)) { const m = { ...ruleHolidays(y, lunarOf) }; for (const [d, n] of Object.entries(HOLJSON)) if (d.startsWith(y + "-")) m[d] = n; holCache.set(y, m); }
+  return holCache.get(y)[day] || "";
+}
+const VAXM = [["BCG(결핵)", 0], ["B형간염 1차", 0], ["B형간염 2차", 1], ["B형간염 3차", 6], ["DTaP·폴리오·Hib·폐렴구균·로타 1차", 2, ["dtap1", "ipv1", "hib1", "pcv1", "rota1"]],
+  ["DTaP·폴리오·Hib·폐렴구균·로타 2차", 4, ["dtap2", "ipv2", "hib2", "pcv2", "rota2"]], ["DTaP·폴리오·Hib·폐렴구균·로타 3차", 6, ["dtap3", "ipv3", "hib3", "pcv3", "rota3"]],
+  ["Hib·폐렴구균 4차, MMR·수두·A형간염·일본뇌염 1차", 12, ["hib4", "pcv4", "mmr1", "var", "hepa1", "je1"]], ["일본뇌염 2차", 13, ["je2"]], ["DTaP 4차", 15, ["dtap4"]],
+  ["A형간염 2차", 18, ["hepa2"]], ["일본뇌염 3차", 24, ["je3"]], ["DTaP 5차·폴리오 4차·MMR 2차", 48, ["dtap5", "ipv4", "mmr2"]], ["일본뇌염 4차", 72, ["je4"]], ["Tdap", 132, ["tdap"]], ["일본뇌염 5차·HPV", 144, ["je5", "hpv"]]];
+const VAXID = { "BCG(결핵)": ["bcg"], "B형간염 1차": ["hepb1"], "B형간염 2차": ["hepb2"], "B형간염 3차": ["hepb3"] };
+function addMonthsK(day, n) { const [y, m, d] = day.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(Math.min(d, last))}`; }
+function vaxDueOn(st, day) {
+  if (!st.vaxOn || !st.babyBirth) return [];
+  const done = new Set(Array.isArray(st.vaxDone) ? st.vaxDone : []);
+  return VAXM.filter(([name, m, ids]) => addMonthsK(st.babyBirth, m) === day && (ids || VAXID[name]).some(id => !done.has(id))).map(v => v[0]);
+}
+function billDayK(b, ym) { const [y, m] = ym.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate(); return `${ym}-${pad(Math.min(Number(b.day) || 1, last))}`; }
+const inWin = t => t > from && t <= now;
+async function lifeAlerts(room, members, events) {
+  const st = room.get("settings") || {}, today = kstDate(now), tomorrow = addD(today, 1);
+  const nicks = room.get("nicks") || {}, names = room.get("names") || {};
+  const who = e => nicks[e] || names[e] || "";
+  const chores = (Array.isArray(st.chores) ? st.chores : []).filter(c => (c.days || []).includes(parse(today).getUTCDay()));
+  const bills = Array.isArray(st.bills) ? st.bills : [];
+  // 아침 요약 (사람마다: 내 당번은 "내 당번"으로)
+  if (st.morningOn && /^\d\d:\d\d$/.test(st.morningTime || "") && inWin(startMs(today, st.morningTime))) {
+    const evs = events.filter(e => occursOn(e, today)).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+    const parts = [];
+    const hol = holidayOf(today); if (hol) parts.push(`🇰🇷 ${hol}`);
+    for (const a of [...(Array.isArray(st.annivs) ? st.annivs : []), ...(st.metDate ? [{ name: "우리", date: st.metDate, type: "count", years: true }] : []), ...(st.babyBirth && st.babyBirth <= today ? [{ name: st.babyName || "아기", date: st.babyBirth, type: "count", baby: true }] : [])]) {
+      const l = a && a.name && /^\d{4}-\d{2}-\d{2}$/.test(a.date || "") ? annivOn(a, today) : ""; if (l) parts.push(`🎉 ${l}`);
+    }
+    parts.push(evs.length ? `📅 일정 ${evs.length}개: ${evs.slice(0, 3).map(e => (e.time ? e.time + " " : "") + e.title).join(", ")}${evs.length > 3 ? " 외" : ""}` : "📅 오늘 일정 없음");
+    for (const b of bills) { if (billDayK(b, today.slice(0, 7)) === today) parts.push(`💳 오늘 ${b.name}`); else if (billDayK(b, tomorrow.slice(0, 7)) === tomorrow) parts.push(`💳 내일 ${b.name}`); }
+    const vx = vaxDueOn(st, today); if (vx.length) parts.push(`💉 오늘 예방접종: ${vx.join(", ")}`);
+    for (const m of members) {
+      const mine = chores.filter(c => !c.who || c.who === m).map(c => c.name), others = chores.filter(c => c.who && c.who !== m).map(c => `${c.name}(${who(c.who) || "상대"})`);
+      const ch = [mine.length && `🧹 내 당번: ${mine.join(", ")}`, others.length && `🧹 ${others.join(", ")}`].filter(Boolean);
+      cyDue.push({ title: "☀️ 오늘의 부부대공", body: [...parts, ...ch].join(" · ").slice(0, 240), tag: `am-${room.id}-${today}`, members: new Set([m]) });
+    }
+  } else if (!st.morningOn && chores.length && inWin(startMs(today, "09:00"))) {
+    for (const c of chores) cyDue.push({ title: "🧹 오늘의 집안일", body: `오늘은 ${c.name} 하는 날이에요${c.who ? ` (${who(c.who) || "담당"} 당번)` : ""}`, tag: `ch-${room.id}-${c.id}-${today}`, members: c.who ? new Set([String(c.who).toLowerCase()]) : members });
+  }
+  // 고정비: 하루 전 오전 9시
+  if (inWin(startMs(today, "09:00"))) for (const b of bills) if (billDayK(b, tomorrow.slice(0, 7)) === tomorrow)
+    cyDue.push({ title: "💳 고정비 알림", body: `내일은 ${b.name} 내는 날이에요${b.amount ? ` (${Number(b.amount).toLocaleString("ko-KR")}원)` : ""}`, tag: `bill-${room.id}-${b.id}-${tomorrow}`, members });
+  // 예방접종: 하루 전 오전 9시
+  if (inWin(startMs(today, "09:00"))) { const vx = vaxDueOn(st, tomorrow); if (vx.length) cyDue.push({ title: "💉 예방접종 알림", body: `내일(${mdw(tomorrow)})은 ${st.babyName || "아기"} ${vx.join(", ")} 권장일이에요. 소아과 예약을 확인해 보세요.`, tag: `vax-${room.id}-${tomorrow}`, members }); }
+  // 다음 수유: 마지막 수유 + N시간 (타이머로 수유 중이면 보내지 않아요)
+  const every = Number(st.feedEvery) || 0, lf = String(st.lastFeedAt || "");
+  if (every > 0 && /^\d{4}-\d{2}-\d{2}T\d\d:\d\d$/.test(lf) && !(st.timer && st.timer.type === "feed")) {
+    const t = startMs(lf.slice(0, 10), lf.slice(11)) + every * 3600e3;
+    if (inWin(t)) cyDue.push({ title: "🍼 수유 시간이에요", body: `마지막 수유(${lf.slice(11)}) 뒤 ${every % 1 ? `${Math.floor(every)}시간 30분` : `${every}시간`}이 지났어요`, tag: `feed-${room.id}-${lf}`, members });
+  }
+  // 피임약: 정한 시각, 그리고 2시간 뒤에도 기록이 없으면 한 번 더 (주기 주인에게만)
+  if (st.pillOn && /^\d\d:\d\d$/.test(st.pillTime || "")) {
+    const t1 = startMs(today, st.pillTime), t2 = t1 + 120 * MIN;
+    if (inWin(t1) || inWin(t2)) {
+      const taken = (await room.ref.collection("pills").doc(today).get()).exists; reads++;
+      if (!taken) {
+        const to = st.cycleOwner ? new Set([String(st.cycleOwner).toLowerCase()]) : members;
+        cyDue.push({ title: "💊 피임약 알림", body: inWin(t1) ? "오늘 피임약 드셨나요? 드셨으면 주기 탭에서 체크해 주세요." : "아직 오늘 피임약 기록이 없어요. 잊지 마세요!", tag: `pill-${room.id}-${today}-${inWin(t1) ? 1 : 2}`, members: to });
+      }
+    }
+  }
+}
+
 const newIds = new Set();   // 이번에 새로 들어오거나 바뀐 일정
 for (const room of roomsSnap.docs) {
   const members = new Set((room.get("members") || []).map(m => String(m).toLowerCase()));
@@ -174,6 +248,7 @@ for (const room of roomsSnap.docs) {
   groups.push({ roomId: room.id, events: Object.values(map), members, names: room.get("names") || {}, nicks: room.get("nicks") || {} });
   cycleAlerts(room.id, room.get("settings"), members);
   annivAlerts(room.id, room.get("settings"), members);
+  await lifeAlerts(room, members, Object.values(map));
   // 관계 기록 피드백: 파트너를 정한 달력방만, 지난 실행 이후 새로 온 피드백만 읽어요 (내용은 알림에 넣지 않아요)
   const rs = room.get("settings") || {};
   if (rs.cycleOn && rs.cyPartner) {

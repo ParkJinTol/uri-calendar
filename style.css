@@ -281,3 +281,58 @@ dialog{max-height:calc(100dvh - 24px);overflow:auto}
 .search-bar .text-btn{flex:none}
 .search-head{margin-top:6px}
 #searchBox{margin-bottom:14px}
+
+/* ===== 생활 기능 ===== */
+.seg-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card);border-radius:14px;padding:4px;margin-bottom:12px}
+.seg-tabs button{border:0;background:none;min-height:44px;border-radius:10px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
+.seg-tabs button[aria-selected=true]{background:var(--accent-ink);color:var(--bg)}
+.add-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:10px}
+.add-row input,.exp-form input{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;color:var(--ink);font:inherit;min-width:0}
+.todo-list li.todo{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px 6px 4px 10px;background:var(--card);border-radius:14px;margin-bottom:6px}
+.todo .chk{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);background:none;color:#fff;font-weight:800;cursor:pointer}
+.todo.done .chk{background:#1fa392;border-color:#1fa392}
+.todo .tt{flex:1;min-width:0;word-break:break-all}
+.todo.done .tt{text-decoration:line-through;color:var(--muted)}
+.todo .tt small{color:var(--muted)}
+.todo .x{flex:none;width:40px;height:40px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
+.exp-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.exp-form input[type=date]{grid-column:1/-1}
+.exp-form #expMemo{grid-column:1/-1}
+.exp-form .btn{grid-column:1/-1;min-height:48px}
+.grow-form{grid-template-columns:1fr 1fr;margin-top:10px}
+.sum span b{display:block;color:var(--ink);font-size:16px}
+.timer-bar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.timer-bar .btn{min-height:52px}
+.btn.alt{background:#7262e8}
+.timer-run{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border:2px solid #7262e8;border-radius:16px;padding:10px 12px;margin-bottom:10px;font-weight:700}
+.timer-run span{flex:1;min-width:150px}
+.inline-sel{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600;margin:4px 0 12px}
+.inline-sel select,.inline-sel input{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;color:var(--ink);font:inherit}
+.grow-fig{height:auto}
+.grow-fig svg{width:100%;height:auto;display:block}
+.grow-fig .gl{stroke:var(--line);stroke-width:1}
+.grow-fig .ax{font-size:9px;fill:var(--muted)}
+.grow-fig .std{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 4}
+.grow-fig .me{fill:none;stroke:#7262e8;stroke-width:2.5}
+.grow-fig .me-pt{fill:#7262e8}
+.vax-list{display:grid;gap:8px}
+.vax-g{background:var(--card);border-radius:14px;padding:10px 12px;list-style:none}
+.vax-g.done{opacity:.55}
+.vax-g.late{border:2px solid #e5484d}
+.vax-d{font-weight:800;margin-bottom:4px}
+.vax-i{display:flex;align-items:center;gap:10px;min-height:40px}
+.vax-i input{width:22px;height:22px;flex:none}
+.vax-i small{color:var(--muted)}
+.pill-box,.body-box{background:var(--card);border-radius:20px;padding:14px;margin:14px 0}
+.body-box{display:grid;gap:10px}
+.body-box .day-head{margin:0}
+.body-box input[type=date]{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
+.pill-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.pill-row .inline-sel{margin:0}
+.pill-week{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px}
+.pill-week .pd{display:grid;justify-items:center;font-size:12px;color:var(--muted);width:34px}
+.pill-week .pd b{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:#fff;font-size:14px}
+.pill-week .pd.on b{background:var(--cy);border-color:var(--cy)}
+.pill-week small{flex-basis:100%;color:var(--muted)}
+.tags.mood label{font-size:22px;padding:0 12px}
+.tabs button{font-size:12px}

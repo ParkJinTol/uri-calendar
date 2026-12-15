@@ -51,7 +51,7 @@ service cloud.firestore {
     // 달력방 설정(settings): 화면에서 쓰는 키의 타입·길이 검사
     // (예전 설정 옮기기에서 넘어온 키가 있을 수 있어 키 목록 자체는 막지 않고 개수만 제한해요)
     function validSettings(s) {
-      return s is map && s.size() <= 40
+      return s is map && s.size() <= 80
         && optStr(s, 'labA', 50) && optStr(s, 'labB', 50)
         && optDate(s, 'metDate') && optDate(s, 'babyBirth')
         && optStr(s, 'babyName', 50)
@@ -62,7 +62,17 @@ service cloud.firestore {
         && optNum(s, 'cycleLen', 0, 365) && optNum(s, 'periodLen', 0, 60)   // 0 = 직접 넣은 값 없음(자동 계산)
         && optNum(s, 'cyBefore', -1, 60)
         && (!('annivs' in s) || (s.annivs is list && s.annivs.size() <= 40))
-        && (!('cyNoti' in s) || (s.cyNoti is map && s.cyNoti.size() <= 12));
+        && (!('cyNoti' in s) || (s.cyNoti is map && s.cyNoti.size() <= 12))
+        // 생활 기능
+        && optBool(s, 'morningOn') && optTime(s, 'morningTime')
+        && optBool(s, 'pillOn') && optTime(s, 'pillTime')
+        && optBool(s, 'vaxOn') && optStr(s, 'babySex', 2)
+        && (!('vaxDone' in s) || (s.vaxDone is list && s.vaxDone.size() <= 60))
+        && optNum(s, 'feedEvery', 0, 12) && optStr(s, 'lastFeedAt', 20)
+        && (!('timer' in s) || s.timer == null || (s.timer is map && s.timer.size() <= 4))
+        && (!('chores' in s) || (s.chores is list && s.chores.size() <= 30))
+        && (!('bills' in s) || (s.bills is list && s.bills.size() <= 30))
+        && (!('icsFeeds' in s) || (s.icsFeeds is map && s.icsFeeds.size() <= 10));
     }
 
     // 일정: title, date, endDate, time, timeEnd, repeat, memo, tag, reminders + 도장
@@ -190,6 +200,51 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll(['start'])
           && validCycle(request.resource.data);
         allow update: if isMember(rid) && validCycle(request.resource.data);
+      }
+      // 생활 기능: 할 일·장보기 / 지출 / 피임약 / 몸 상태 / 키·몸무게
+      match /todos/{doc} {
+        allow read, delete: if isMember(rid);
+        allow create, update: if isMember(rid)
+          && request.resource.data.keys().hasOnly(['text', 'list', 'done', 'doneBy', 'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+          && isStr(request.resource.data.text, 200) && request.resource.data.list in ['todo', 'shop']
+          && optBool(request.resource.data, 'done') && optStr(request.resource.data, 'doneBy', 254)
+          && validStamp(request.resource.data);
+      }
+      match /expenses/{doc} {
+        allow read, delete: if isMember(rid);
+        allow create, update: if isMember(rid)
+          && request.resource.data.keys().hasOnly(['date', 'amount', 'memo', 'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+          && isDateStr(request.resource.data.date) && request.resource.data.amount is number
+          && request.resource.data.amount >= 0 && request.resource.data.amount <= 1000000000
+          && optStr(request.resource.data, 'memo', 100) && validStamp(request.resource.data);
+      }
+      match /pills/{day} {
+        allow read, delete: if isMember(rid);
+        allow create, update: if isMember(rid)
+          && request.resource.data.keys().hasOnly(['date', 'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+          && request.resource.data.date == day && isDateStr(day) && validStamp(request.resource.data);
+      }
+      match /daylogs/{day} {
+        allow read, delete: if isMember(rid);
+        allow create, update: if isMember(rid)
+          && request.resource.data.keys().hasOnly(['date', 'flow', 'mood', 'sym', 'note', 'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+          && request.resource.data.date == day && isDateStr(day)
+          && optStr(request.resource.data, 'flow', 10) && optStr(request.resource.data, 'mood', 10)
+          && (!('sym' in request.resource.data) || (request.resource.data.sym is list && request.resource.data.sym.size() <= 20))
+          && optStr(request.resource.data, 'note', 500) && validStamp(request.resource.data);
+      }
+      match /growth/{day} {
+        allow read, delete: if isMember(rid);
+        allow create, update: if isMember(rid)
+          && request.resource.data.keys().hasOnly(['date', 'height', 'weight', 'byUid', 'byName', 'byEmail', 'updatedAt', 'createdAt'])
+          && request.resource.data.date == day && isDateStr(day)
+          && optNum(request.resource.data, 'height', 20, 250) && optNum(request.resource.data, 'weight', 0.5, 150)
+          && validStamp(request.resource.data);
+      }
+      // 가져온 구글 캘린더 일정: 서버(알림 서버와 같은 관리자 계정)만 쓰고, 멤버는 읽기만
+      match /external/{doc} {
+        allow read: if isMember(rid);
+        allow write: if false;
       }
       // 관계 기록: 기록에 적힌 두 사람(who)만 읽고 쓸 수 있어요 (달력방의 다른 멤버는 못 봐요)
       // 피드백은 자기 이메일 칸만 바꿀 수 있고, fbBy도 자기 이메일이어야 해요 (상대인 척 위조 방지)

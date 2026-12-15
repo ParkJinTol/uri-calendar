@@ -1,0 +1,35 @@
+name: 구글 캘린더 가져오기
+# 설정에 iCal 주소를 넣은 멤버의 구글 캘린더 일정을 1시간마다 받아 와요 (무료, 자동)
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ics
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/83581286818/locations/global/workloadIdentityPools/github/providers/github
+          service_account: firebase-adminsdk-fbsvc@woodybori.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install
+        working-directory: .github/scripts
+        run: npm install --no-save --no-audit --no-fund @google-cloud/firestore@7 node-ical@0.20 >/dev/null
+      - name: Sync calendars
+        run: node .github/scripts/ics.mjs
+        env:
+          TZ: UTC

@@ -174,6 +174,14 @@ export async function createStore(config) {
     sendFeedback: (id, fb) => F.updateDoc(F.doc(inCol, id), new F.FieldPath("feedback", myEmail()), { ...fb, at: F.serverTimestamp() },
       "fbAt", F.serverTimestamp(), "fbBy", myEmail(), "updatedAt", F.serverTimestamp()),
     addLog: l => F.addDoc(logCol, { ...l, ...stamp() }),
-    deleteLog: id => F.deleteDoc(F.doc(logCol, id))
+    deleteLog: id => F.deleteDoc(F.doc(logCol, id)),
+
+    /* ----- 생활 기능 공용 (할 일·장보기·지출·피임약·증상 기록·키몸무게·가져온 일정) -----
+       name: todos | expenses | pills | daylogs | growth | external */
+    onCol(name, cb, err) { return F.onSnapshot(F.collection(roomDoc, name), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
+    addTo: (name, data) => F.addDoc(F.collection(roomDoc, name), { ...data, ...stamp(), createdAt: F.serverTimestamp() }),
+    setIn: (name, id, data) => F.setDoc(F.doc(F.collection(roomDoc, name), id), { ...data, ...stamp() }, { merge: true }),
+    updateIn: (name, id, data) => F.updateDoc(F.doc(F.collection(roomDoc, name), id), { ...data, ...stamp() }),
+    delFrom: (name, id) => F.deleteDoc(F.doc(F.collection(roomDoc, name), id))
   };
 }
