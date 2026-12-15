@@ -1,0 +1,45 @@
+name: Firestore 보안 규칙 배포
+# firestore.rules 가 main 에 올라오면 자동으로 Firebase 에 게시해요 (콘솔에서 직접 붙여 넣을 필요 없음)
+# 문법 오류가 있으면 게시하지 않고 실패로 끝나서, 기존 규칙은 그대로 유지돼요.
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/83581286818/locations/global/workloadIdentityPools/github/providers/github
+          service_account: firebase-adminsdk-fbsvc@woodybori.iam.gserviceaccount.com
+          token_format: access_token
+      - name: 규칙 검사 후 게시
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          API=https://firebaserules.googleapis.com/v1/projects/woodybori
+          BODY=$(jq -n --rawfile src firestore.rules '{source:{files:[{name:"firestore.rules",content:$src}]}}')
+          RES=$(curl -sS -w '\n%{http_code}' -X POST "$API/rulesets" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$BODY")
+          CODE=$(echo "$RES" | tail -1); OUT=$(echo "$RES" | sed '$d')
+          if [ "$CODE" != "200" ]; then echo "규칙 검사 실패 ($CODE) — 게시하지 않았어요"; echo "$OUT" | head -60; exit 1; fi
+          NAME=$(echo "$OUT" | jq -r .name); echo "새 규칙 세트: $NAME"
+          REL=$(jq -n --arg r "$NAME" '{release:{name:"projects/woodybori/releases/cloud.firestore",rulesetName:$r}}')
+          RES=$(curl -sS -w '\n%{http_code}' -X PATCH "$API/releases/cloud.firestore" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "$REL")
+          CODE=$(echo "$RES" | tail -1)
+          if [ "$CODE" != "200" ]; then echo "게시 실패 ($CODE)"; echo "$RES" | sed '$d' | head -30; exit 1; fi
+          echo "게시 완료: $(echo "$RES" | sed '$d' | jq -r .updateTime)"
