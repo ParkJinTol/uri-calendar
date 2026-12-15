@@ -143,10 +143,11 @@ function renderCal() {
     for (const e of eventsOn(d)) if (up.length < 8 && !seen.has(e.id)) { seen.add(e.id); up.push({ e, d }); }
   }
   $("#upList").innerHTML = up.length ? up.map(({ e, d }) => evItem(e, d)).join("") : `<li class="empty-line">앞으로 60일 동안 일정이 없어요.</li>`;
+  renderSearch();
 }
 // "14:00~16:00" 처럼 시간 범위 글자 (끝나는 시간이 없으면 시작 시간만)
 const timeText = e => e.time ? (e.timeEnd ? `${e.time}~${e.timeEnd}` : e.time) : "";
-function evItem(e, day) {
+function evItem(e, day, searchDay) {
   const t = tagOf(e.tag);
   const span = spanOf(e);
   const range = span ? `${nice(e.date).replace(/ \(.\)$/, "")}~${nice(e.endDate).replace(/ \(.\)$/, "")}${e.repeat && e.repeat !== "none" ? " 기준" : ""}` : "";
@@ -155,7 +156,51 @@ function evItem(e, day) {
   const lu = lunarOf(e.date);
   const rep = e.repeat === "lunar" && lu ? `매년 음력 ${lu.m}월 ${lu.d}일` : e.repeat === "lunarMonthly" && lu ? `매달 음력 ${lu.d}일` : REPEAT[e.repeat];
   const extra = [range, day && timeText(e), rep, t.l, rem, authorOf(e) && `${authorOf(e)} 작성`].filter(Boolean).join(" · ");
-  return `<li><button type="button" class="item" data-ev="${esc(e.id)}"><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
+  const attr = searchDay ? `data-search-ev="${esc(e.id)}" data-search-day="${esc(searchDay)}"` : `data-ev="${esc(e.id)}"`;
+  return `<li><button type="button" class="item" ${attr}><span class="bar" style="background:${t.c}"></span><span class="main"><span class="t">${esc(e.title)}</span><br><span class="m">${esc(extra)}${e.memo ? "\n" + esc(e.memo) : ""}</span></span><span class="when">${esc(when)}</span></button></li>`;
+}
+
+
+/* ---------- 일정 검색 ---------- */
+// 띄어쓰기와 대소문자를 무시하고 부분 일치로 찾아요 (예: "생신 선물" → "생신선물")
+const normText = s => String(s ?? "").toLowerCase().replace(/\s+/g, "");
+// 반복 일정은 오늘 이후 가장 가까운 회차 날짜를, 지난 일정은 원래 날짜를 대표로 써요
+function nextOccurrence(e, today) {
+  if (!e.date) return today;
+  if (occursOn(e, today)) return today;
+  if (!e.repeat || e.repeat === "none") return e.date;
+  const from = e.date > today ? e.date : today;
+  const limit = e.repeat === "weekly" ? 7 : (e.repeat === "monthly" || e.repeat === "lunarMonthly") ? 70 : 400;
+  for (let i = 0; i <= limit; i++) { const d = addDays(from, i); if (startsOn(e, d)) return d; }
+  return e.date;
+}
+function searchEvents(list, query, today = ymd(new Date())) {
+  const q = normText(query);
+  if (!q) return [];
+  return list
+    .filter(e => normText(e.title).includes(q) || normText(e.memo).includes(q) || normText(tagOf(e.tag).l).includes(q))
+    .map(e => ({ e, day: nextOccurrence(e, today) }))
+    .sort((x, y) => {
+      const xf = x.day >= today, yf = y.day >= today;
+      if (xf !== yf) return xf ? -1 : 1;                 // 다가오는 일정 먼저
+      const byDay = xf ? x.day.localeCompare(y.day) : y.day.localeCompare(x.day);
+      return byDay || String(x.e.title || "").localeCompare(String(y.e.title || ""), "ko");
+    });
+}
+const SEARCH_MAX = 50;
+function renderSearch() {
+  const input = $("#evSearch"); if (!input) return;
+  const q = input.value.trim();
+  $("#evSearchClear").hidden = !q;
+  const box = $("#searchBox");
+  if (!q) { box.hidden = true; $("#searchList").innerHTML = ""; return; }
+  const found = searchEvents(S.events, q);
+  box.hidden = false;
+  $("#searchHead").textContent = found.length ? `검색 결과 ${found.length}개` : "검색 결과";
+  $("#searchList").innerHTML = found.length
+    ? found.slice(0, SEARCH_MAX).map(({ e, day }) => evItem(e, day, day)).join("")
+      + (found.length > SEARCH_MAX ? `<li class="empty-line">결과가 많아 처음 ${SEARCH_MAX}개만 보여 줘요. 검색어를 더 길게 적어 보세요.</li>` : "")
+    : `<li class="empty-line">“${esc(q)}”에 맞는 일정이 없어요.</li>`;
 }
 
 /* ---------- 일정 창 ---------- */
@@ -1133,6 +1178,17 @@ function bind() {
     if (dl) { if (dl.dataset.armed) { CH.remote = {}; S.store.deleteLog(dl.dataset.dellog).catch(() => notice("삭제하지 못했어요.")); } else { dl.dataset.armed = "1"; dl.textContent = "정말 삭제"; } }
   });
   $("#addEv").addEventListener("click", () => openEv(null));
+  $("#evSearch").addEventListener("input", renderSearch);
+  $("#evSearch").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = ""; renderSearch(); } });
+  $("#evSearchClear").addEventListener("click", () => { $("#evSearch").value = ""; renderSearch(); $("#evSearch").focus(); });
+  // 검색 결과를 누르면 그 날짜로 달력을 옮기고 일정 창을 열어요
+  $("#searchList").addEventListener("click", e => {
+    const b = e.target.closest("[data-search-ev]"); if (!b) return;
+    const ev = S.events.find(x => x.id === b.dataset.searchEv); if (!ev) return;
+    S.sel = b.dataset.searchDay || ev.date;
+    const d = parse(S.sel); S.vy = d.getFullYear(); S.vm = d.getMonth();
+    renderCal(); openEv(ev);
+  });
   $("#allowAddBtn").addEventListener("click", allowAddNow);
   $("#allowEmail").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); allowAddNow(); } });
   $("#allowList").addEventListener("click", async e => {
